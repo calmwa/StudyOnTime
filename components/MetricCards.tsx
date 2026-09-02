@@ -1,0 +1,79 @@
+"use client";
+
+import React from "react";
+import { BookOpen, Clock, AlertTriangle } from "lucide-react";
+import { NextBestActionCard } from "./NextBestActionCard";
+import { CourseData } from "./CourseCard";
+
+interface MetricCardsProps {
+  courses: CourseData[];
+  totalCourses: number;
+  todayPlannedMinutes: number;
+  completedTasksCount: number;
+  totalTasksCount: number;
+  urgentCount: number;
+  onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number) => void;
+}
+
+export const MetricCards: React.FC<MetricCardsProps> = ({
+  courses,
+  totalCourses,
+  todayPlannedMinutes,
+  completedTasksCount,
+  totalTasksCount,
+  urgentCount,
+  onStartFocus,
+}) => {
+  const hours = Math.floor(todayPlannedMinutes / 60);
+  const mins = todayPlannedMinutes % 60;
+  const timeFormatted = hours > 0 ? `${hours}h ${mins > 0 ? `${mins}m` : ""}` : `${mins}m`;
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 1. Next Best Action / Priority Hero Card (Replaces GPA Card) */}
+      <div className="md:col-span-2">
+        <NextBestActionCard courses={courses} onStartFocus={onStartFocus} />
+      </div>
+
+      {/* 2. Today's Study Budget */}
+      <div className="glass-panel rounded-xl p-4 border border-border flex flex-col justify-between relative overflow-hidden group">
+        <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-full blur-2xl group-hover:bg-blue-500/10 transition-all" />
+        <div className="flex items-center justify-between text-gray-400 mb-2">
+          <span className="text-xs font-bold uppercase tracking-wider">Today's Study Budget</span>
+          <Clock className="w-4 h-4 text-blue-400" />
+        </div>
+        <div className="flex items-baseline space-x-2">
+          <span className="text-3xl font-extrabold text-white tracking-tight">{timeFormatted}</span>
+          <span className="text-xs text-gray-400">budgeted</span>
+        </div>
+        <div className="mt-2 text-xs text-gray-400 flex items-center justify-between">
+          <span>{completedTasksCount} of {totalTasksCount} tasks done</span>
+          <div className="w-16 bg-surface-raised h-1.5 rounded-full overflow-hidden border border-border">
+            <div
+              className="bg-blue-500 h-full rounded-full transition-all"
+              style={{ width: `${totalTasksCount > 0 ? (completedTasksCount / totalTasksCount) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Urgent Deadlines (< 48 hrs) */}
+      <div className={`glass-panel rounded-xl p-4 border flex flex-col justify-between relative overflow-hidden group ${
+        urgentCount > 0 ? "border-amber-500/40 bg-amber-500/[0.03]" : "border-border"
+      }`}>
+        <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-all" />
+        <div className="flex items-center justify-between text-gray-400 mb-2">
+          <span className="text-xs font-bold uppercase tracking-wider">Urgent Deliverables</span>
+          <AlertTriangle className={`w-4 h-4 ${urgentCount > 0 ? "text-amber-400" : "text-gray-500"}`} />
+        </div>
+        <div className="flex items-baseline space-x-2">
+          <span className="text-3xl font-extrabold text-white tracking-tight">{urgentCount}</span>
+          <span className="text-xs text-gray-400">due in &lt; 48 hrs</span>
+        </div>
+        <div className="mt-2 text-xs font-medium text-amber-400">
+          {urgentCount > 0 ? "⚠️ Requires immediate focus" : "All deliverables on schedule"}
+        </div>
+      </div>
+    </div>
+  );
+};

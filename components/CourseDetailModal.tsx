@@ -1,0 +1,343 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award } from "lucide-react";
+import { CourseData } from "./CourseCard";
+
+interface CourseDetailModalProps {
+  course: CourseData | null;
+  onClose: () => void;
+  onUpdateSimulatedScore: (assignmentId: string, simulatedScore: number | null) => Promise<void>;
+  onResetSimulations: (courseId: string) => Promise<void>;
+}
+
+export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
+  course,
+  onClose,
+  onUpdateSimulatedScore,
+  onResetSimulations,
+}) => {
+  // Local state for interactive simulated slider values
+  const [simScores, setSimScores] = useState<Record<string, number>>({});
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  // Initialize sliders with existing simulated score or default 85%
+  useEffect(() => {
+    if (course) {
+      const initial: Record<string, number> = {};
+      course.categories.forEach((cat: any) => {
+        cat.assignments?.forEach((a: any) => {
+          if (!a.is_graded) {
+            initial[a.id] = a.simulated_score !== null && a.simulated_score !== undefined
+              ? a.simulated_score
+              : Math.round(a.points_possible * 0.85); // default 85%
+          }
+        });
+      });
+      setSimScores(initial);
+    }
+  }, [course]);
+
+  if (!course) return null;
+
+  // Compute live local projected grades based on current sliders
+  const calculateLiveProjection = () => {
+    let projectedWeightedSum = 0;
+    let totalWeightSum = 0;
+
+    course.categories.forEach((cat: any) => {
+      totalWeightSum += cat.weight;
+      let catEarned = 0;
+      let catPossible = 0;
+
+      cat.assignments?.forEach((a: any) => {
+        if (a.points_possible > 0) {
+          if (a.is_graded && a.score_received !== null) {
+            catEarned += a.score_received;
+            catPossible += a.points_possible;
+          } else {
+            const simulated = simScores[a.id] !== undefined ? simScores[a.id] : a.points_possible * 0.85;
+            catEarned += simulated;
+            catPossible += a.points_possible;
+          }
+        }
+      });
+
+      if (catPossible > 0) {
+        const catPct = (catEarned / catPossible) * 100;
+        projectedWeightedSum += (catPct * cat.weight) / 100;
+      }
+    });
+
+    const projectedPct = totalWeightSum > 0 ? (projectedWeightedSum / totalWeightSum) * 100 : 0;
+    const roundedPct = Math.round(projectedPct * 10) / 10;
+
+    let letter = "U";
+    if (roundedPct >= 90) letter = "A";
+    else if (roundedPct >= 80) letter = "B";
+    else if (roundedPct >= 70) letter = "C";
+
+    return { projectedPct: roundedPct, letter };
+  };
+
+  const liveProjection = calculateLiveProjection();
+
+  const handleSliderChange = (assignmentId: string, value: number) => {
+    setSimScores((prev) => ({ ...prev, [assignmentId]: value }));
+  };
+
+  const handleSliderCommit = async (assignmentId: string, value: number) => {
+    setIsUpdating(true);
+    await onUpdateSimulatedScore(assignmentId, value);
+    setIsUpdating(false);
+  };
+
+  const handleReset = async () => {
+    setIsUpdating(true);
+    await onResetSimulations(course.id);
+    const resetValues: Record<string, number> = {};
+    course.categories.forEach((cat: any) => {
+      cat.assignments?.forEach((a: any) => {
+        if (!a.is_graded) {
+          resetValues[a.id] = Math.round(a.points_possible * 0.85);
+        }
+      });
+    });
+    setSimScores(resetValues);
+    setIsUpdating(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        {/* Modal Header */}
+        <div className="p-6 border-b border-border bg-surface-raised flex items-start justify-between">
+          <div className="flex items-start space-x-3">
+            <div
+              className="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-white shadow-md text-lg"
+              style={{ backgroundColor: course.color }}
+            >
+              {course.code.split(" ")[1] || course.code.slice(0, 4)}
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-surface border border-border text-gray-200">
+                  {course.code}
+                </span>
+                <span className="text-xs text-gray-400">{course.term}</span>
+              </div>
+              <h2 className="text-lg font-extrabold text-white mt-0.5">{course.name}</h2>
+              {course.instructor && <p className="text-xs text-gray-400">Instructor: {course.instructor}</p>}
+            </div>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-gray-400 hover:text-white transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+          {/* Top Grade Projections Banner */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Current Standing */}
+            <div className="p-4 rounded-xl bg-surface-raised border border-border flex flex-col justify-between">
+              <span className="text-xs text-gray-400 font-medium uppercase tracking-wider">Current Standing</span>
+              <div className="flex items-baseline space-x-2 mt-1">
+                <span className="text-3xl font-black text-white">
+                  {course.grades.currentGradePercent !== null ? `${course.grades.currentGradePercent}%` : "—"}
+                </span>
+                <span className="text-sm font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                  {course.grades.currentLetterGrade}
+                </span>
+              </div>
+              <span className="text-[11px] text-gray-500 mt-2">
+                Based on {course.grades.gradedWeightSum}% of total weight graded
+              </span>
+            </div>
+
+            {/* Simulated Projected Final Grade */}
+            <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/30 flex flex-col justify-between relative overflow-hidden">
+              <div className="flex items-center justify-between text-emerald-400">
+                <span className="text-xs font-semibold uppercase tracking-wider flex items-center space-x-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Simulated Final</span>
+                </span>
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
+                  Grade: {liveProjection.letter}
+                </span>
+              </div>
+              <div className="flex items-baseline space-x-2 mt-1">
+                <span className="text-3xl font-black text-emerald-300">{liveProjection.projectedPct}%</span>
+                <span className="text-xs text-gray-400">final projection</span>
+              </div>
+              <span className="text-[11px] text-emerald-400/80 mt-2">
+                {liveProjection.projectedPct >= 90 ? "✨ On track for an A!" : "Adjust sliders below to simulate target"}
+              </span>
+            </div>
+
+            {/* Target Grade Requirement */}
+            <div className="p-4 rounded-xl bg-surface-raised border border-border flex flex-col justify-between">
+              <span className="text-xs text-gray-400 font-medium uppercase tracking-wider flex items-center space-x-1">
+                <Target className="w-3.5 h-3.5 text-purple-400" />
+                <span>Target: A (90.0%)</span>
+              </span>
+              <div className="mt-1">
+                {course.requiredForA.requiredAveragePercent !== null ? (
+                  <div>
+                    <span className="text-2xl font-black text-white">
+                      {course.requiredForA.requiredAveragePercent}%
+                    </span>
+                    <span className="text-xs text-gray-400 ml-1.5">avg needed on remaining</span>
+                  </div>
+                ) : (
+                  <span className="text-sm font-semibold text-emerald-400">Target already secured!</span>
+                )}
+              </div>
+              <span className="text-[11px] text-gray-500 mt-2">
+                {course.requiredForA.isAchievable ? "Target is achievable" : "Requires extra credit"}
+              </span>
+            </div>
+          </div>
+
+          {/* Interactive What-If Simulator Section */}
+          <div className="p-5 rounded-xl bg-surface-raised/70 border border-border space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Sliders className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">"What-If" Grade Simulator</h3>
+                  <p className="text-xs text-gray-400">Drag sliders on upcoming assignments to simulate your final grade</p>
+                </div>
+              </div>
+              <button
+                onClick={handleReset}
+                disabled={isUpdating}
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-xs font-medium text-gray-300 hover:text-white transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Simulation</span>
+              </button>
+            </div>
+
+            {/* Sliders for uncompleted assignments */}
+            <div className="space-y-4 pt-2">
+              {course.categories.map((cat: any) => {
+                const uncompleted = cat.assignments?.filter((a: any) => !a.is_graded) || [];
+                if (uncompleted.length === 0) return null;
+
+                return (
+                  <div key={cat.id} className="space-y-2">
+                    <div className="text-xs font-semibold text-gray-300 flex items-center justify-between border-b border-border/50 pb-1">
+                      <span>{cat.name} ({cat.weight}% of Course)</span>
+                      <span className="text-[10px] text-gray-500">{uncompleted.length} pending</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 pt-1">
+                      {uncompleted.map((asg: any) => {
+                        const currentVal = simScores[asg.id] !== undefined ? simScores[asg.id] : Math.round(asg.points_possible * 0.85);
+                        const pct = Math.round((currentVal / asg.points_possible) * 100);
+
+                        return (
+                          <div
+                            key={asg.id}
+                            className="p-3 bg-surface rounded-lg border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className="text-xs font-semibold text-gray-200 block truncate">{asg.name}</span>
+                              <span className="text-[11px] text-gray-500">Max: {asg.points_possible} pts</span>
+                            </div>
+
+                            {/* Slider */}
+                            <div className="flex items-center space-x-3 w-full sm:w-64">
+                              <input
+                                type="range"
+                                min="0"
+                                max={asg.points_possible}
+                                step="1"
+                                value={currentVal}
+                                onChange={(e) => handleSliderChange(asg.id, Number(e.target.value))}
+                                onMouseUp={(e) => handleSliderCommit(asg.id, Number((e.target as HTMLInputElement).value))}
+                                onTouchEnd={(e) => handleSliderCommit(asg.id, Number((e.target as HTMLInputElement).value))}
+                                className="w-full accent-emerald-500 bg-surface-raised cursor-pointer"
+                              />
+                              <div className="w-20 text-right font-mono text-xs font-bold text-emerald-400">
+                                {currentVal} <span className="text-gray-500 font-normal">({pct}%)</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Complete Course Gradebook Table */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider">All Course Deliverables</h3>
+            <div className="space-y-3">
+              {course.categories.map((cat: any) => (
+                <div key={cat.id} className="border border-border rounded-xl overflow-hidden bg-surface-raised">
+                  <div className="p-3 bg-surface flex items-center justify-between border-b border-border">
+                    <span className="text-xs font-bold text-white">{cat.name}</span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-surface-raised border border-border text-emerald-400">
+                      {cat.weight}% of Grade
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-border/60">
+                    {cat.assignments?.length === 0 ? (
+                      <div className="p-3 text-xs text-gray-500">No assignments listed in this category.</div>
+                    ) : (
+                      cat.assignments?.map((asg: any) => {
+                        const isGraded = Boolean(asg.is_graded);
+                        const pct = isGraded && asg.points_possible > 0
+                          ? Math.round((asg.score_received / asg.points_possible) * 100)
+                          : null;
+
+                        return (
+                          <div key={asg.id} className="p-3 flex items-center justify-between text-xs hover:bg-surface/50 transition-colors">
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                              {isGraded ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                              ) : (
+                                <div className="w-4 h-4 rounded-full border border-gray-600 flex-shrink-0" />
+                              )}
+                              <span className={`font-medium truncate ${isGraded ? "text-gray-200" : "text-gray-400"}`}>
+                                {asg.name}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center space-x-3 flex-shrink-0 font-mono">
+                              {isGraded ? (
+                                <div className="text-right">
+                                  <span className="font-bold text-white">{asg.score_received}</span>
+                                  <span className="text-gray-500"> / {asg.points_possible}</span>
+                                  <span className="ml-1.5 text-emerald-400 font-semibold">({pct}%)</span>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-amber-400/90 font-sans px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                                  Pending ({asg.points_possible} pts)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

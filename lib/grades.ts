@@ -1,0 +1,228 @@
+export interface GradingScale {
+  A: number;
+  B: number;
+  C: number;
+  U: number; // UNCC Graduate: Unsatisfactory (<70)
+}
+
+export const UNCC_GRADUATE_SCALE: GradingScale = {
+  A: 90.0,
+  B: 80.0,
+  C: 70.0,
+  U: 0.0,
+};
+
+export interface CategoryWithAssignments {
+  id: string;
+  name: string;
+  weight: number; // e.g. 30 (representing 30%)
+  assignments: {
+    id: string;
+    name: string;
+    points_possible: number;
+    score_received: number | null;
+    simulated_score?: number | null;
+    is_graded: boolean;
+    due_at?: string | null;
+    assignment_type?: string;
+  }[];
+}
+
+export interface CourseGradeResult {
+  currentGradePercent: number | null;
+  currentLetterGrade: string;
+  projectedGradePercent: number | null;
+  projectedLetterGrade: string;
+  gradedWeightSum: number;
+  totalWeightSum: number;
+  categoryBreakdown: {
+    id: string;
+    name: string;
+    weight: number;
+    earnedScorePercent: number | null;
+    simulatedScorePercent: number | null;
+    totalPossibleInCat: number;
+    totalEarnedInCat: number;
+  }[];
+}
+
+/**
+ * Returns letter grade based on UNCC graduate scale or course custom scale
+ */
+export function getLetterGrade(percentage: number | null, scale: GradingScale = UNCC_GRADUATE_SCALE): string {
+  if (percentage === null || isNaN(percentage)) return "N/A";
+  if (percentage >= scale.A) return "A";
+  if (percentage >= scale.B) return "B";
+  if (percentage >= scale.C) return "C";
+  return "U";
+}
+
+/**
+ * Computes both the current standing (based on graded items) and projected standing (factoring in simulated scores)
+ */
+export function calculateCourseGrades(
+  categories: CategoryWithAssignments[],
+  customScale?: GradingScale
+): CourseGradeResult {
+  const scale = customScale || UNCC_GRADUATE_SCALE;
+
+  let weightedEarnedSum = 0;
+  let gradedWeightSum = 0;
+
+  let projectedWeightedEarnedSum = 0;
+  let totalWeightSum = 0;
+
+  const categoryBreakdown = categories.map((cat) => {
+    totalWeightSum += cat.weight;
+
+    // Filter graded assignments for current score
+    const gradedAssignments = cat.assignments.filter(
+      (a) => a.is_graded && a.score_received !== null && a.points_possible > 0
+    );
+
+    let earnedScorePercent: number | null = null;
+    let totalEarnedInCat = 0;
+    let totalPossibleInCat = 0;
+
+    if (gradedAssignments.length > 0) {
+      gradedAssignments.forEach((a) => {
+        totalEarnedInCat += a.score_received || 0;
+        totalPossibleInCat += a.points_possible;
+      });
+
+      earnedScorePercent = (totalEarnedInCat / totalPossibleInCat) * 100;
+      weightedEarnedSum += (earnedScorePercent * cat.weight) / 100;
+      gradedWeightSum += cat.weight;
+    }
+
+    // For projected score: use actual score if graded, otherwise use simulated_score if available
+    let simulatedEarnedInCat = 0;
+    let simulatedPossibleInCat = 0;
+
+    cat.assignments.forEach((a) => {
+      if (a.points_possible > 0) {
+        if (a.is_graded && a.score_received !== null) {
+          simulatedEarnedInCat += a.score_received;
+          simulatedPossibleInCat += a.points_possible;
+        } else if (a.simulated_score !== null && a.simulated_score !== undefined) {
+          simulatedEarnedInCat += a.simulated_score;
+          simulatedPossibleInCat += a.points_possible;
+        }
+      }
+    });
+
+    let simulatedScorePercent: number | null = null;
+    if (simulatedPossibleInCat > 0) {
+      simulatedScorePercent = (simulatedEarnedInCat / simulatedPossibleInCat) * 100;
+      projectedWeightedEarnedSum += (simulatedScorePercent * cat.weight) / 100;
+    } else if (earnedScorePercent !== null) {
+      projectedWeightedEarnedSum += (earnedScorePercent * cat.weight) / 100;
+    }
+
+    return {
+      id: cat.id,
+      name: cat.name,
+      weight: cat.weight,
+      earnedScorePercent,
+      simulatedScorePercent,
+      totalPossibleInCat,
+      totalEarnedInCat,
+    };
+  });
+
+  // Normalize Current Grade by graded weights
+  let currentGradePercent: number | null = null;
+  if (gradedWeightSum > 0) {
+    currentGradePercent = (weightedEarnedSum / gradedWeightSum) * 100;
+  }
+
+  // Normalize Projected Grade
+  let projectedGradePercent: number | null = null;
+  if (totalWeightSum > 0) {
+    // If totalWeightSum is 100, projectedWeightedEarnedSum is the direct percentage
+    projectedGradePercent = totalWeightSum === 100 ? projectedWeightedEarnedSum : (projectedWeightedEarnedSum / totalWeightSum) * 100;
+  }
+
+  return {
+    currentGradePercent: currentGradePercent !== null ? Math.round(currentGradePercent * 100) / 100 : null,
+    currentLetterGrade: getLetterGrade(currentGradePercent, scale),
+    projectedGradePercent: projectedGradePercent !== null ? Math.round(projectedGradePercent * 100) / 100 : null,
+    projectedLetterGrade: getLetterGrade(projectedGradePercent, scale),
+    gradedWeightSum,
+    totalWeightSum,
+    categoryBreakdown,
+  };
+}
+
+/**
+ * Calculates the minimum score required on the remaining uncompleted assignments / final exam to secure target percentage (e.g. 90 for A)
+ */
+export function calculateRequiredScoreOnRemaining(
+  categories: CategoryWithAssignments[],
+  targetPercent: number = 90.0
+): { requiredAveragePercent: number | null; isAchievable: boolean } {
+  let earnedWeightPoints = 0;
+  let remainingWeightPoints = 0;
+  let activeWeightSum = 0;
+
+  categories.forEach((cat) => {
+    const weight = Number.isFinite(cat.weight) && cat.weight > 0 ? cat.weight : 0;
+    const totalPossible = cat.assignments.reduce(
+      (sum, assignment) =>
+        sum +
+        (Number.isFinite(assignment.points_possible) && assignment.points_possible > 0
+          ? assignment.points_possible
+          : 0),
+      0
+    );
+
+    // A category without any regular points has no defined percentage. Zero-point
+    // extra-credit work can improve a category, but cannot establish its denominator.
+    if (weight === 0 || totalPossible === 0) return;
+
+    activeWeightSum += weight;
+
+    const earnedPoints = cat.assignments.reduce((sum, assignment) => {
+      if (!assignment.is_graded || assignment.score_received === null || !Number.isFinite(assignment.score_received)) {
+        return sum;
+      }
+
+      // Include earned extra credit (zero points possible) in the numerator.
+      return sum + assignment.score_received;
+    }, 0);
+
+    const remainingPossible = cat.assignments.reduce((sum, assignment) => {
+      if (assignment.is_graded || !Number.isFinite(assignment.points_possible) || assignment.points_possible <= 0) {
+        return sum;
+      }
+      return sum + assignment.points_possible;
+    }, 0);
+
+    earnedWeightPoints += weight * (earnedPoints / totalPossible);
+    remainingWeightPoints += weight * (remainingPossible / totalPossible);
+  });
+
+  if (activeWeightSum <= 0 || !Number.isFinite(targetPercent)) {
+    return { requiredAveragePercent: null, isAchievable: false };
+  }
+
+  // Normalize the target when configured category weights do not add to 100.
+  const targetWeightPoints = (targetPercent / 100) * activeWeightSum;
+
+  if (remainingWeightPoints <= 0) {
+    return {
+      requiredAveragePercent: null,
+      isAchievable: earnedWeightPoints >= targetWeightPoints,
+    };
+  }
+
+  const neededWeightPoints = targetWeightPoints - earnedWeightPoints;
+  const requiredAveragePercent = (neededWeightPoints / remainingWeightPoints) * 100;
+
+  return {
+    requiredAveragePercent: Math.round(requiredAveragePercent * 10) / 10,
+    // A value at or below zero means the target is already secured even if the
+    // student earns no more points, so it is achievable too.
+    isAchievable: requiredAveragePercent <= 100,
+  };
+}

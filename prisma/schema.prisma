@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  name           String?
+  tier           String         @default("free")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  settings       UserSettings?
+  courses        Course[]
+  categories     AssignmentCategory[]
+  assignments    Assignment[]
+  tasks          StudyTask[]
+  announcements  Announcement[]
+  documents      Document[]
+  documentChunks DocumentChunk[]
+  subscriptions  Subscription[]
+  entitlements   Entitlement[]
+
+  @@map("users")
+}
+
+model UserSettings {
+  userId               String    @id @map("user_id")
+  appMode              String    @default("demo") @map("app_mode")
+  canvasDomain         String    @default("https://uncc.instructure.com") @map("canvas_domain")
+  encryptedCanvasToken String?   @map("encrypted_canvas_token")
+  aiCreditsUsed        Int       @default(0) @map("ai_credits_used")
+  lastSyncedAt         DateTime? @map("last_synced_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model Course {
+  id          String   @id
+  userId      String   @map("user_id")
+  canvasId    Int?     @map("canvas_id")
+  code        String
+  name        String
+  instructor  String?
+  term        String?
+  color       String   @default("#10B981")
+  targetGrade Float    @default(90) @map("target_grade")
+  currentGrade Float?  @map("current_grade")
+  isHidden    Boolean  @default(false) @map("is_hidden")
+  gradingScaleJson String? @map("grading_scale_json")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categories  AssignmentCategory[]
+  assignments Assignment[]
+  tasks       StudyTask[]
+  announcements Announcement[]
+  documents   Document[]
+  chunks      DocumentChunk[]
+
+  @@unique([userId, canvasId])
+  @@index([userId])
+  @@map("courses")
+}
+
+model AssignmentCategory {
+  id          String       @id
+  userId      String       @map("user_id")
+  courseId    String       @map("course_id")
+  canvasId    Int?         @map("canvas_id")
+  name        String
+  weight      Float        @default(0)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+
+  @@index([userId, courseId])
+  @@map("assignment_categories")
+}
+
+model Assignment {
+  id              String              @id
+  userId          String              @map("user_id")
+  courseId        String              @map("course_id")
+  categoryId      String?             @map("category_id")
+  canvasId        Int?                @map("canvas_id")
+  name            String
+  description     String?
+  dueAt           DateTime?           @map("due_at")
+  pointsPossible  Float               @default(100) @map("points_possible")
+  scoreReceived   Float?              @map("score_received")
+  isSubmitted     Boolean             @default(false) @map("is_submitted")
+  isGraded        Boolean             @default(false) @map("is_graded")
+  difficultyRating Int                @default(3) @map("difficulty_rating")
+  simulatedScore  Float?              @map("simulated_score")
+  assignmentType  String              @default("assignment") @map("assignment_type")
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course          Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  category        AssignmentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tasks           StudyTask[]
+
+  @@unique([userId, canvasId])
+  @@index([userId, courseId, dueAt])
+  @@map("assignments")
+}
+
+model StudyTask {
+  id            String      @id
+  userId        String      @map("user_id")
+  courseId      String      @map("course_id")
+  assignmentId  String?     @map("assignment_id")
+  title         String
+  scheduledDate DateTime    @map("scheduled_date") @db.Date
+  plannedMinutes Int        @default(45) @map("planned_minutes")
+  actualMinutes  Int        @default(0) @map("actual_minutes")
+  isCompleted    Boolean     @default(false) @map("is_completed")
+  taskType       String      @default("study") @map("task_type")
+  notes          String?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course        Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment    Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, scheduledDate])
+  @@map("study_tasks")
+}
+
+model Announcement {
+  id         String   @id
+  userId     String   @map("user_id")
+  courseId   String   @map("course_id")
+  canvasId   Int?     @map("canvas_id")
+  title      String
+  message    String
+  postedAt   DateTime @default(now()) @map("posted_at")
+  authorName String?  @map("author_name")
+  isRead     Boolean  @default(false) @map("is_read")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, canvasId])
+  @@index([userId, postedAt])
+  @@map("announcements")
+}
+
+model Document {
+  id             String    @id
+  userId         String    @map("user_id")
+  courseId       String    @map("course_id")
+  canvasFileId   Int?      @map("canvas_file_id")
+  fileName       String    @map("file_name")
+  fileHash       String    @map("file_hash")
+  canvasUrl      String?   @map("canvas_url")
+  contentType    String?   @map("content_type")
+  sizeBytes      Int?      @map("size_bytes")
+  storedPath     String?   @map("stored_path")
+  vectorIndex    String?   @map("vector_index")
+  vectorIndexedAt DateTime? @map("vector_indexed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chunks         DocumentChunk[]
+
+  @@unique([userId, canvasFileId])
+  @@index([fileHash])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id          String   @id
+  userId      String   @map("user_id")
+  documentId  String   @map("document_id")
+  courseId    String   @map("course_id")
+  chunkIndex  Int      @map("chunk_index")
+  content     String
+  tokenCount  Int      @default(0) @map("token_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@index([userId, courseId])
+  @@map("document_chunks")
+}
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  userId               String    @map("user_id")
+  stripeCustomerId     String?   @unique @map("stripe_customer_id")
+  stripeSubscriptionId String?   @unique @map("stripe_subscription_id")
+  status               String
+  priceId              String?   @map("price_id")
+  currentPeriodEnd     DateTime? @map("current_period_end")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("subscriptions")
+}
+
+model Entitlement {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  feature   String
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, feature])
+  @@map("entitlements")
+}

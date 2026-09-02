@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { CanvasApiError, CanvasConfigurationError, fetchCanvasCourses } from "@/lib/canvas";
+import { getDb, ensureTenantUser } from "@/lib/db";
+import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
+import { decryptToken } from "@/lib/crypto";
+
+export async function GET(request: Request) {
+  try {
+    const db = getDb();
+    const userId = requireTenantUserId(request);
+    ensureTenantUser(userId);
+
+    const userSetting = db.prepare(`
+      SELECT encrypted_canvas_token, canvas_domain
+      FROM user_settings
+      WHERE user_id = ?
+    `).get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
+
+    const token = userSetting?.encrypted_canvas_token ? decryptToken(userSetting.encrypted_canvas_token) : "";
+
+    if (!token) {
+      return NextResponse.json({ error: "No Canvas API token configured" }, { status: 400 });
+    }
+
+    const domain = userSetting?.canvas_domain || "https://uncc.instructure.com";
+    const courses = await fetchCanvasCourses(token, domain);
+
+    return NextResponse.json({ courses });
+  } catch (err: unknown) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
+    const message = err instanceof Error ? err.message : "Unable to load Canvas courses";
+    const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

@@ -1,0 +1,227 @@
+import Database from "better-sqlite3";
+import path from "path";
+
+const dbPath = path.join(process.cwd(), "academic_copilot.db");
+
+let dbInstance: Database.Database | null = null;
+
+/** Legacy identifier retained only for demo seed/schema migration compatibility. */
+export const DEFAULT_USER_ID = "user-default-001";
+
+/** Ensure an authenticated identity has a local tenant anchor before inserts. */
+export function ensureTenantUser(userId: string, email?: string, name?: string): void {
+  if (!userId || userId === DEFAULT_USER_ID) throw new Error("Invalid authenticated tenant");
+  getDb().prepare(`
+    INSERT INTO users (id, email, name) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET email = COALESCE(excluded.email, users.email), name = COALESCE(excluded.name, users.name)
+  `).run(userId, email || null, name || null);
+}
+
+export function getDb(): Database.Database {
+  if (!dbInstance) {
+    dbInstance = new Database(dbPath);
+    dbInstance.pragma("journal_mode = WAL");
+    dbInstance.pragma("foreign_keys = ON");
+    initSchema(dbInstance);
+  }
+  return dbInstance;
+}
+
+function initSchema(db: Database.Database) {
+  // 1. Users table (Multi-tenancy anchor)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      name TEXT,
+      tier TEXT DEFAULT 'free',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 2. User Settings (Encrypted tokens & JIT tracking)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id TEXT PRIMARY KEY,
+      app_mode TEXT DEFAULT 'demo',
+      canvas_domain TEXT DEFAULT 'https://uncc.instructure.com',
+      encrypted_canvas_token TEXT,
+      ai_credits_used INTEGER DEFAULT 0,
+      last_synced_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Legacy settings table support during transition
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 3. Courses table (Tenant-scoped)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS courses (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      canvas_id INTEGER,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      instructor TEXT,
+      term TEXT,
+      color TEXT DEFAULT '#10B981',
+      target_grade REAL DEFAULT 90.0,
+      current_grade REAL,
+      is_hidden INTEGER DEFAULT 0,
+      grading_scale_json TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_courses_user_canvas ON courses(user_id, canvas_id);
+  `);
+
+  // 4. Assignment Categories table (Tenant-scoped)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS assignment_categories (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      course_id TEXT NOT NULL,
+      canvas_id INTEGER,
+      name TEXT NOT NULL,
+      weight REAL NOT NULL DEFAULT 0.0,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+  `);
+
+  // 5. Assignments table (Tenant-scoped)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS assignments (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      course_id TEXT NOT NULL,
+      category_id TEXT,
+      canvas_id INTEGER,
+      name TEXT NOT NULL,
+      description TEXT,
+      due_at DATETIME,
+      points_possible REAL DEFAULT 100.0,
+      score_received REAL,
+      is_submitted INTEGER DEFAULT 0,
+      is_graded INTEGER DEFAULT 0,
+      difficulty_rating INTEGER DEFAULT 3,
+      simulated_score REAL,
+      assignment_type TEXT DEFAULT 'assignment',
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE,
+      FOREIGN KEY(category_id) REFERENCES assignment_categories(id) ON DELETE SET NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_assignments_user_canvas ON assignments(user_id, canvas_id);
+  `);
+
+  // 6. Study Tasks table (Tenant-scoped)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS study_tasks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      course_id TEXT NOT NULL,
+      assignment_id TEXT,
+      title TEXT NOT NULL,
+      scheduled_date TEXT NOT NULL,
+      planned_minutes INTEGER DEFAULT 45,
+      actual_minutes INTEGER DEFAULT 0,
+      is_completed INTEGER DEFAULT 0,
+      task_type TEXT DEFAULT 'study',
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE,
+      FOREIGN KEY(assignment_id) REFERENCES assignments(id) ON DELETE SET NULL
+    );
+  `);
+
+  // 7. Announcements table (Tenant-scoped)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS announcements (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      course_id TEXT NOT NULL,
+      canvas_id INTEGER,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      posted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      author_name TEXT,
+      is_read INTEGER DEFAULT 0,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_announcements_user_canvas ON announcements(user_id, canvas_id);
+  `);
+
+  // 8. Documents table (Canvas Files Ingestion & Vector Deduplication)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS documents (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '${DEFAULT_USER_ID}',
+      course_id TEXT NOT NULL,
+      canvas_file_id INTEGER,
+      file_name TEXT NOT NULL,
+      file_hash TEXT NOT NULL,
+      canvas_url TEXT,
+      content_type TEXT,
+      size_bytes INTEGER,
+      stored_path TEXT,
+      vector_indexed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_documents_user_canvas ON documents(user_id, canvas_file_id);
+    CREATE INDEX IF NOT EXISTS idx_documents_hash ON documents(file_hash);
+  `);
+
+  // Forward-compatible local migration for databases created before stored_path existed.
+  try { db.exec("ALTER TABLE documents ADD COLUMN stored_path TEXT"); } catch { /* already present */ }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS document_chunks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      document_id TEXT NOT NULL,
+      course_id TEXT NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      content TEXT NOT NULL,
+      token_count INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_document_chunks_document_index ON document_chunks(document_id, chunk_index);
+    CREATE INDEX IF NOT EXISTS idx_document_chunks_user_course ON document_chunks(user_id, course_id);
+  `);
+
+  // Ensure default tenant user exists
+  db.prepare(`
+    INSERT OR IGNORE INTO users (id, email, name, tier)
+    VALUES (?, 'student@example.edu', 'Demo Student', 'pro')
+  `).run(DEFAULT_USER_ID);
+
+  db.prepare(`
+    INSERT OR IGNORE INTO user_settings (user_id, app_mode, canvas_domain)
+    VALUES (?, 'demo', 'https://uncc.instructure.com')
+  `).run(DEFAULT_USER_ID);
+
+  // Sync legacy settings table if needed
+  const legacyMode = db.prepare("SELECT value FROM settings WHERE key = 'app_mode'").get() as { value: string } | undefined;
+  if (!legacyMode) {
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app_mode', 'demo')").run();
+  }
+  const legacyDomain = db.prepare("SELECT value FROM settings WHERE key = 'canvas_domain'").get() as { value: string } | undefined;
+  if (!legacyDomain) {
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('canvas_domain', 'https://uncc.instructure.com')").run();
+  }
+}

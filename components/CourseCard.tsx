@@ -1,0 +1,182 @@
+"use client";
+
+import React from "react";
+import { Sliders, Calendar, ArrowRight, CheckCircle2, User, ChevronRight } from "lucide-react";
+import { CourseGradeResult } from "@/lib/grades";
+
+export interface CourseData {
+  id: string;
+  code: string;
+  name: string;
+  instructor?: string;
+  term: string;
+  color: string;
+  target_grade: number;
+  grades: CourseGradeResult;
+  categories: {
+    id: string;
+    name: string;
+    weight: number;
+  }[];
+  upcomingAssignments: {
+    id: string;
+    name: string;
+    due_at: string;
+    points_possible: number;
+    assignment_type: string;
+  }[];
+  assignments?: {
+    id: string;
+    name: string;
+    due_at: string;
+    points_possible: number;
+    score_received: number | null;
+    is_graded: number;
+    assignment_type: string;
+  }[];
+  requiredForA: {
+    requiredAveragePercent: number | null;
+    isAchievable: boolean;
+  };
+}
+
+interface CourseCardProps {
+  course: CourseData;
+  onOpenDetails: (course: CourseData) => void;
+}
+
+export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails }) => {
+  const { grades, requiredForA, upcomingAssignments } = course;
+  const gradePct = grades.currentGradePercent;
+  const letter = grades.currentLetterGrade;
+
+  // Grade color theme
+  let gradeBadgeColor = "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
+  if (letter === "B") gradeBadgeColor = "text-blue-400 bg-blue-500/10 border-blue-500/20";
+  if (letter === "C") gradeBadgeColor = "text-amber-400 bg-amber-500/10 border-amber-500/20";
+  if (letter === "U") gradeBadgeColor = "text-rose-400 bg-rose-500/10 border-rose-500/20";
+
+  const nextUpcoming = upcomingAssignments[0];
+  let daysUntil: number | null = null;
+  if (nextUpcoming?.due_at) {
+    const diff = new Date(nextUpcoming.due_at).getTime() - Date.now();
+    daysUntil = Math.ceil(diff / (1000 * 60 * 60 * 24));
+  }
+
+  return (
+    <div
+      onClick={() => onOpenDetails(course)}
+      className="glass-panel rounded-xl p-5 border border-border hover:border-gray-600 transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+    >
+      {/* Top Accent bar */}
+      <div
+        className="absolute top-0 left-0 right-0 h-1"
+        style={{ backgroundColor: course.color }}
+      />
+
+      {/* Header: Course Code & Instructor */}
+      <div>
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="flex items-center space-x-2">
+              <span
+                className="text-xs font-bold px-2 py-0.5 rounded border"
+                style={{
+                  color: course.color,
+                  borderColor: `${course.color}33`,
+                  backgroundColor: `${course.color}15`,
+                }}
+              >
+                {course.code}
+              </span>
+              <span className="text-[11px] text-gray-400">{course.term}</span>
+            </div>
+            <h3 className="text-sm font-bold text-white mt-1.5 line-clamp-1 group-hover:text-emerald-300 transition-colors">
+              {course.name}
+            </h3>
+            {course.instructor && (
+              <p className="text-[11px] text-gray-400 flex items-center space-x-1 mt-0.5">
+                <User className="w-3 h-3 text-gray-500" />
+                <span>{course.instructor}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Current Grade Badge */}
+          <div className="text-right">
+            <div className="flex items-baseline space-x-1 justify-end">
+              <span className="text-2xl font-black text-white">
+                {gradePct !== null ? `${gradePct}%` : "—"}
+              </span>
+              <span className={`text-xs font-extrabold px-1.5 py-0.5 rounded border ${gradeBadgeColor}`}>
+                {letter}
+              </span>
+            </div>
+            <span className="text-[10px] text-gray-400">Target: {course.target_grade}% (A)</span>
+          </div>
+        </div>
+
+        {/* Category Weights Breakdown Bar */}
+        <div className="mt-4">
+          <div className="flex items-center justify-between text-[11px] text-gray-400 mb-1.5">
+            <span>Grading Breakdown</span>
+            <span>{grades.gradedWeightSum}% graded</span>
+          </div>
+          <div className="w-full bg-surface-raised h-2 rounded-full overflow-hidden flex border border-border/50">
+            {course.categories.map((cat, idx) => {
+              const bgColors = ["#10B981", "#8B5CF6", "#3B82F6", "#F59E0B", "#EC4899"];
+              const color = bgColors[idx % bgColors.length];
+              return (
+                <div
+                  key={cat.id}
+                  style={{ width: `${cat.weight}%`, backgroundColor: color }}
+                  title={`${cat.name}: ${cat.weight}%`}
+                  className="h-full border-r border-background/50 last:border-0 opacity-85 hover:opacity-100 transition-opacity"
+                />
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {course.categories.map((cat) => (
+              <span key={cat.id} className="text-[10px] text-gray-400 bg-surface-raised px-1.5 py-0.5 rounded border border-border/60">
+                {cat.name} ({cat.weight}%)
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer: Next deadline & Action CTA */}
+      <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between">
+        {nextUpcoming ? (
+          <div className="text-[11px] text-gray-300 flex items-center space-x-1.5 truncate mr-2">
+            <Calendar className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+            <span className="truncate">
+              {nextUpcoming.name}
+            </span>
+            <span className={`font-semibold flex-shrink-0 ${daysUntil !== null && daysUntil <= 2 ? "text-amber-400" : "text-gray-400"}`}>
+              ({daysUntil !== null ? (daysUntil <= 0 ? "Today" : `in ${daysUntil}d`) : ""})
+            </span>
+          </div>
+        ) : (
+          <div className="text-[11px] text-gray-400 flex items-center space-x-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            <span>No pending deliverables</span>
+          </div>
+        )}
+
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenDetails(course);
+          }}
+          className="flex items-center space-x-1 text-xs font-semibold text-emerald-400 group-hover:text-emerald-300 transition-colors flex-shrink-0"
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          <span>What-If Sim</span>
+          <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+        </button>
+      </div>
+    </div>
+  );
+};

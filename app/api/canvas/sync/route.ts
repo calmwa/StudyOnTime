@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import { CanvasApiError, CanvasConfigurationError, syncCanvasToDatabase } from "@/lib/canvas";
+import { getDb, ensureTenantUser } from "@/lib/db";
+import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
+import { decryptToken } from "@/lib/crypto";
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const db = getDb();
+    const userId = requireTenantUserId(req);
+    ensureTenantUser(userId);
+
+    let token = typeof body.token === "string" ? body.token.trim() : "";
+    let domain = typeof body.domain === "string" ? body.domain.trim() : "";
+    let selectedCourseIds: number[] | undefined;
+    if (body.selectedCourseIds !== undefined) {
+      if (!Array.isArray(body.selectedCourseIds) || body.selectedCourseIds.length > 500 ||
+          body.selectedCourseIds.some((id: unknown) => !Number.isSafeInteger(id) || Number(id) <= 0)) {
+        return NextResponse.json({ success: false, error: "selectedCourseIds must be an array of valid Canvas course IDs" }, { status: 400 });
+      }
+      selectedCourseIds = [...new Set(body.selectedCourseIds as number[])];
+    }
+
+    const row = db.prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
+    if (!token) {
+      token = row?.encrypted_canvas_token ? decryptToken(row.encrypted_canvas_token) : "";
+    }
+    if (!domain) domain = row?.canvas_domain || "";
+
+    if (!token) {
+      return NextResponse.json({ error: "Canvas API Token is required to sync" }, { status: 400 });
+    }
+
+    domain = domain || "https://uncc.instructure.com";
+
+    // The client cannot bypass the server's JIT window. A future privileged job may
+    // call syncCanvasToDatabase with forceSync=true directly when appropriate.
+    const result = await syncCanvasToDatabase(token, domain, selectedCourseIds, userId, false);
+    db.prepare(`
+      INSERT INTO user_settings (user_id, app_mode) VALUES (?, 'live')
+      ON CONFLICT(user_id) DO UPDATE SET app_mode='live'
+    `).run(userId);
+    return NextResponse.json({ success: true, ...result });
+  } catch (err: unknown) {
+    const authResponse = authErrorResponse(err);
+    if (authResponse) return authResponse;
+    const message = err instanceof Error ? err.message : "Unable to sync Canvas";
+    const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;
+    return NextResponse.json({ success: false, error: message }, { status });
+  }
+}

@@ -1,0 +1,68 @@
+# Implementation Plan: UNCC AI Academic Copilot & Grade Tracker
+
+A high-performance, 100% local academic command center and AI study copilot designed for daily personal use by a UNCC Master's (AI Track) student. Features live Canvas LMS synchronization, weighted grade tracking with "What-If" simulation, smart daily study scheduling, and an AI Study Buddy grounded in course materials.
+
+---
+
+## 🚦 Phase Status Overview
+
+> Stabilization, grade correctness, authenticated tenant boundaries, the adaptive scheduler, and a provider-neutral AI chat endpoint are implemented. PostgreSQL/Prisma scaffolding is available in `prisma/schema.prisma`; provider login and the adapter cutover remain deployment prerequisites.
+
+| Component / Feature | Description | Status |
+| :--- | :--- | :--- |
+| **Hero Next Best Action Recommender** | Prioritizes #1 urgent deliverable ($\text{Urgency} \times \text{Weight}$) + 1-click Focus launch |  **Completed** |
+| **16-Week Crunch Week Heatmap** | Visual semester workload density & multi-exam bottleneck detector |  **Completed** |
+| **Canvas Live Announcements Feed** | Real-time professor updates, deadline extensions & unread badges |  **Completed** |
+| **Local SQLite Gradebook & What-If Sim** | Real-time weighted grades, sliders for prospective final grades |  **Completed** |
+| **Canvas API Integration Module** | Direct token sync from `uncc.instructure.com` with course selector |  **Completed** |
+| **Phase 2: AI Syllabus Ingestor** | Multi-modal PDF OCR $\to$ Gemini $\to$ SQLite schema builder | ⏳ Up Next |
+| **Phase 3: Adaptive Study Scheduler** | Dynamic daily study hours budgeting with missed-day redistribution | 📅 Queued |
+| **Phase 4: Slide-Grounded AI Study Buddy** | Local vector embeddings + RAG Q&A with slide citations & quizzes | 📅 Queued |
+| **Phase 5: Academic Chatbot Co-pilot** | Global chat assistant with function calling for tasks & schedule | 📅 Queued |
+
+---
+
+## 1. System Architecture (100% Local Setup)
+
+```
++---------------------------------------------------------------------------------------+
+|                                    LOCAL FRONTEND (UI)                                |
+|   Next.js 14+ (App Router, TypeScript, Tailwind CSS, Lucide Icons, Recharts)          |
+|                                                                                       |
+|   +-----------------------+  +----------------------+  +---------------------------+  |
+|   | Next Best Action Hero |  | 16-Week Heatmap      |  | Canvas Announcements Feed |  |
+|   | & Today's Study Plan  |  | & "What-If" Simulator|  | & Upcoming Timeline       |  |
+|   +-----------------------+  +----------------------+  +---------------------------+  |
++---------------------------------------------------------------------------------------+
+                                           |
++---------------------------------------------------------------------------------------+
+|                                 LOCAL APPLICATION SERVER                              |
+|   Next.js Route Handlers & Server Actions                                             |
+|                                                                                       |
+|   - Canvas API Service: Connects to UNCC Canvas (https://uncc.instructure.com/api/v1)  |
+|     * Pulls active courses, assignments, due dates, scores, and announcements         |
+|   - Grade Engine: Weighted grade calculation & threshold projections                  |
+|   - AI Provider Layer: Abstracted interface (Google Gemini API; Pluggable Ollama)     |
+|   - Dynamic Priority Engine: Evaluates single highest-value action for the student    |
++---------------------------------------------------------------------------------------+
+                                           |
++---------------------------------------------------------------------------------------+
+|                                  LOCAL DATA STORAGE                                   |
+|                                                                                       |
+|   - Database: Local SQLite (`academic_copilot.db` via better-sqlite3)                 |
+|   - Vector Embeddings: Local Vector store in `./data/vectors`                         |
+|   - Document Storage: Local `./uploads/` directory for slides and syllabi PDFs        |
++---------------------------------------------------------------------------------------+
+```
+
+---
+
+## 2. How to Run Locally
+
+```bash
+# Start the local server
+npm run dev
+# or run production server
+npm run start -p 3000
+```
+Open **`http://localhost:3000`** in your browser.
