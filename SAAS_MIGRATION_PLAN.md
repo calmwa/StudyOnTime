@@ -8,20 +8,20 @@
 
 ### Current implementation status (September 2026)
 
-The repository is still running on the local SQLite adapter, but the first migration foundation is now checked in:
+The repository now uses the MySQL/Prisma adapter whenever `DATABASE_URL` is configured, with SQLite retained only as a local-development fallback:
 
 * All existing SQLite entities remain tenant-keyed, with destructive demo-mode reseeding removed.
 * Canvas synchronization has pagination, HTTPS/public-host validation, response-shape checks, and server-enforced JIT throttling.
-* `prisma/schema.prisma` defines the PostgreSQL target model, including users, settings, academic data, documents, subscriptions, and feature entitlements.
-* Prisma is installed as a migration-time dependency; no production route uses it until `DATABASE_URL` and authentication are configured.
+* `prisma/schema.prisma` defines the MySQL target model, including users, settings, academic data, documents, subscriptions, and feature entitlements.
+* Prisma is used by the application routes for MySQL reads and writes; production fails closed if MySQL is not configured.
 
-The remaining prerequisite before switching adapters is authenticated request context. The current SQLite adapter intentionally remains available for local demo mode during this transition.
+The remaining prerequisites are production identity-provider integration, background job infrastructure, durable document storage, and verification in a hosted environment.
 
 To support multiple users safely and charge for access, the tech stack must evolve from its local prototype roots:
 
 | Component | Current (Local Prototype) | Target (SaaS Architecture) | Rationale |
 | :--- | :--- | :--- | :--- |
-| **Database** | Local SQLite (`better-sqlite3`) | Cloud PostgreSQL (Supabase or Neon) | Required for multi-tenancy, scale, and cloud deployment. |
+| **Database** | Local SQLite (`better-sqlite3`) | Managed MySQL (PlanetScale, RDS, or equivalent) | Required for multi-tenancy, scale, and cloud deployment. |
 | **ORM** | Raw SQL Queries | Prisma or Drizzle ORM | Type-safe queries, easier schema migrations, and relational logic. |
 | **Authentication**| None (Open Access) | Clerk or NextAuth | Identity management, login flows, and session security. |
 | **Hosting** | Local Mac / Localhost | Vercel | Global edge network, serverless API execution, custom domains. |
@@ -33,7 +33,7 @@ To support multiple users safely and charge for access, the tech stack must evol
 ## 2. Implementation Roadmap
 
 ### Phase 1: Database & ORM Migration (The Foundation)
-*   Provision a PostgreSQL database on Supabase or Neon.
+*   Provision a managed MySQL database.
 *   Initialize Prisma ORM and map out the new schema.
 *   Add a `user_id` column to **all** core tables (`courses`, `assignments`, `categories`, `tasks`, `announcements`).
 *   Update all Next.js API routes (`/api/...`) to use Prisma instead of raw SQLite, ensuring strict `WHERE user_id = ?` filtering on every query.
@@ -102,5 +102,5 @@ To survive scaling to 10,000+ users without API bans, exorbitant AI costs, or da
 *   **Just-In-Time (JIT) Sync Queue:** Do not poll Canvas 24/7 in the background. Use Redis + BullMQ to trigger data syncs only when a user logs in (or via exponential backoff) to prevent HTTP 429 IP bans from universities.
 *   **Vector Deduplication (SHA-256):** Before embedding a downloaded Canvas PDF into the vector database, hash the file. If 50 students from the same class trigger a download for the same Syllabus, embed it *once* and link the existing vector ID to the new users. This saves up to 98% on Pinecone storage and LLM token costs.
 *   **Model Tiering:** Use cheap, lightning-fast models (e.g., Gemini 1.5 Flash) for background tasks (flashcard generation, document metadata extraction) and reserve expensive models (e.g., Gemini 1.5 Pro) strictly for interactive user-facing chats.
-*   **AES-256 GCM Token Encryption:** Canvas API tokens must be encrypted at the application layer *before* being saved to PostgreSQL. Raw tokens must never be visible in database dumps to comply with FERPA and minimize liability.
+*   **AES-256 GCM Token Encryption:** Canvas API tokens must be encrypted at the application layer *before* being saved to MySQL. Raw tokens must never be visible in database dumps to comply with FERPA and minimize liability.
 *   **Graceful Degradation ("Rogue Professor" Safeguard):** The UI and Grade Engine must not crash if a professor uses Canvas irregularly (e.g., missing due dates, 0% weighted categories, grades in text comments). `null` states must be handled cleanly.

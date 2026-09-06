@@ -23,3 +23,11 @@ test("no credentials means no implicit tenant", () => {
   const request = new Request("http://localhost/api/courses");
   assert.equal(getSession(request), null);
 });
+
+
+test("client identity headers and malformed cookies cannot authenticate", () => {
+  delete process.env.AUTH_DEV_USER_ID;
+  assert.equal(getSession(new Request("http://localhost/api/courses", { headers: { "x-clerk-user-id": "victim", "x-ac-verified-session": "victim" } })), null);
+  assert.equal(getSession(new Request("http://localhost/api/courses", { headers: { cookie: "ac_session=%invalid" } })), null);
+  assert.equal(verifySessionToken(createSessionToken({ userId: "user-a" }) + ".extra"), null);
+});

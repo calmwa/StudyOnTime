@@ -1,5 +1,6 @@
 import { getDb, DEFAULT_USER_ID } from "./db";
 import { decryptToken, hashFile } from "./crypto";
+import { isMysqlConfigured, prisma } from "./prisma";
 
 export interface CanvasUser {
   id: number;
@@ -172,7 +173,7 @@ async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: 
     if (visited.has(url)) throw new CanvasApiError(`Canvas returned a pagination loop for ${resource}.`, 502);
     visited.add(url);
 
-    const res = await fetch(url, { headers: canvasHeaders(token), redirect: "error" });
+    const res = await fetch(url, { headers: canvasHeaders(token), redirect: "error", signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new CanvasApiError(`Failed to fetch ${resource} (${await errorMessage(res)})`, res.status);
     let payload: unknown;
     try {
@@ -213,6 +214,7 @@ export async function testCanvasConnection(
     const res = await fetch(`${base}/api/v1/users/self`, {
       headers: canvasHeaders(token),
       redirect: "error",
+      signal: AbortSignal.timeout(12_000),
     });
 
     if (!res.ok) {
@@ -333,6 +335,7 @@ export async function syncCanvasToDatabase(
   userId: string = DEFAULT_USER_ID,
   forceSync: boolean = false
 ): Promise<{ syncedCoursesCount: number; cached?: boolean; errors: string[] }> {
+  if (isMysqlConfigured()) return syncCanvasToPrisma(rawToken, domain, selectedCourseIds, userId, forceSync);
   const db = getDb();
   const token = resolveToken(rawToken);
 
@@ -490,4 +493,38 @@ export async function syncCanvasToDatabase(
   `).run(nowIso);
 
   return { syncedCoursesCount: syncedCount, errors };
+}
+
+async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean): Promise<{ syncedCoursesCount: number; cached?: boolean; errors: string[] }> {
+  const token = resolveToken(rawToken);
+  const setting = await prisma.userSettings.findUnique({ where: { userId }, select: { lastSyncedAt: true } });
+  if (!forceSync && setting?.lastSyncedAt && Date.now() - setting.lastSyncedAt.getTime() < 10 * 60 * 1000) return { syncedCoursesCount: 0, cached: true, errors: [] };
+  const allCourses = await fetchCanvasCourses(token, domain);
+  const coursesToSync = selectedCourseIds === undefined ? allCourses : allCourses.filter((c) => selectedCourseIds.includes(c.id));
+  const errors: string[] = []; let syncedCoursesCount = 0;
+  for (let i = 0; i < coursesToSync.length; i++) {
+    const c = coursesToSync[i]; const courseLocalId = `course-canvas-${c.id}-${userId}`;
+    try {
+      const course = await prisma.course.upsert({ where: { id: courseLocalId }, update: { canvasId: c.id, code: c.course_code, name: c.name, term: c.term?.name || "Current Term" }, create: { id: courseLocalId, userId, canvasId: c.id, code: c.course_code, name: c.name, term: c.term?.name || "Current Term", color: COURSE_PALETTE[i % COURSE_PALETTE.length] } });
+      const groups = await fetchCourseAssignmentGroups(c.id, token, domain);
+      for (const group of groups) {
+        const categoryId = `cat-canvas-${group.id}-${userId}`;
+        await prisma.assignmentCategory.upsert({ where: { id: categoryId }, update: { name: group.name, weight: group.group_weight || 0 }, create: { id: categoryId, userId, courseId: course.id, canvasId: group.id, name: group.name, weight: group.group_weight || 0 } });
+        for (const asg of group.assignments || []) {
+          const name = asg.name.toLowerCase(); const assignmentType = name.includes("exam") || name.includes("midterm") || name.includes("final") ? "exam" : name.includes("quiz") ? "quiz" : name.includes("project") ? "project" : name.includes("reading") || name.includes("critique") ? "reading" : "assignment";
+          await prisma.assignment.upsert({ where: { id: `asg-canvas-${asg.id}-${userId}` }, update: { name: asg.name, description: asg.description || "", categoryId, dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 100, scoreReceived: asg.submission?.score ?? null, isSubmitted: Boolean(asg.submission?.submitted_at), isGraded: asg.submission?.score != null, assignmentType }, create: { id: `asg-canvas-${asg.id}-${userId}`, userId, courseId: course.id, categoryId, canvasId: asg.id, name: asg.name, description: asg.description || "", dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 100, scoreReceived: asg.submission?.score ?? null, isSubmitted: Boolean(asg.submission?.submitted_at), isGraded: asg.submission?.score != null, assignmentType } });
+        }
+      }
+      syncedCoursesCount++;
+    } catch (error) { errors.push(`Course ${c.name}: ${error instanceof Error ? error.message : "Failed to sync"}`); }
+  }
+  try {
+    const announcements = await fetchCanvasAnnouncements(coursesToSync.map((c) => c.id), token, domain);
+    for (const ann of announcements) {
+      const canvasId = Number(ann.context_code.replace("course_", "")); const course = await prisma.course.findFirst({ where: { userId, canvasId } }); if (!course) continue;
+      await prisma.announcement.upsert({ where: { id: `ann-canvas-${ann.id}-${userId}` }, update: { title: ann.title, message: ann.message.replace(/<[^>]*>?/gm, ""), postedAt: new Date(ann.posted_at), authorName: ann.author?.display_name || "Course Instructor" }, create: { id: `ann-canvas-${ann.id}-${userId}`, userId, courseId: course.id, canvasId: ann.id, title: ann.title, message: ann.message.replace(/<[^>]*>?/gm, ""), postedAt: new Date(ann.posted_at), authorName: ann.author?.display_name || "Course Instructor" } });
+    }
+  } catch (error) { errors.push(`Announcements: ${error instanceof Error ? error.message : "Failed to sync"}`); }
+  await prisma.userSettings.upsert({ where: { userId }, update: { lastSyncedAt: new Date(), appMode: "live" }, create: { userId, lastSyncedAt: new Date(), appMode: "live" } });
+  return { syncedCoursesCount, errors };
 }

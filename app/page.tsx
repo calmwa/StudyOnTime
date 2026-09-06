@@ -13,6 +13,7 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { PomodoroModal } from "@/components/PomodoroModal";
 import { StudySchedulerPanel } from "@/components/StudySchedulerPanel";
+import { StudyBuddyPanel } from "@/components/StudyBuddyPanel";
 import { LayoutGrid, Sparkles, BookOpen, Clock, AlertCircle } from "lucide-react";
 import { findUniversityByDomain } from "@/lib/universities";
 
@@ -416,6 +417,7 @@ export default function Dashboard() {
         courses={courses.map((c) => ({ id: c.id, code: c.code, color: c.color }))}
         onSettingsSaved={() => {}}
       />
+      <StudyBuddyPanel courses={courses} activeCourseId={selectedCourse?.id} />
     </div>
   );
 }

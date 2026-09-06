@@ -2,11 +2,19 @@ import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { encryptToken, maskToken } from "@/lib/crypto";
+import { seedDemoDocuments } from "@/lib/seed";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(request);
+    if (isMysqlConfigured()) {
+      await ensurePrismaTenantUser(userId);
+      const userSetting = await prisma.userSettings.findUnique({ where: { userId } });
+      const encryptedToken = userSetting?.encryptedCanvasToken || "";
+      return NextResponse.json({ user_id: userId, app_mode: userSetting?.appMode || "demo", canvas_domain: userSetting?.canvasDomain || "https://uncc.instructure.com", last_synced_at: userSetting?.lastSyncedAt?.toISOString() || null, ai_credits_used: userSetting?.aiCreditsUsed || 0, has_token: Boolean(encryptedToken), token_preview: encryptedToken ? maskToken(encryptedToken) : "" });
+    }
+    const db = getDb();
     ensureTenantUser(userId);
 
     const userSetting = db.prepare(`
@@ -38,8 +46,18 @@ export async function GET(request: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const db = getDb();
     const userId = requireTenantUserId(req);
+    if (isMysqlConfigured()) {
+      await ensurePrismaTenantUser(userId);
+      const existing = await prisma.userSettings.findUnique({ where: { userId } });
+      const requestedMode = body.app_mode;
+      if (requestedMode !== undefined && requestedMode !== "demo" && requestedMode !== "live") return NextResponse.json({ error: "app_mode must be either 'demo' or 'live'" }, { status: 400 });
+      if (body.canvas_token !== undefined && typeof body.canvas_token !== "string") return NextResponse.json({ error: "canvas_token must be a string" }, { status: 400 });
+      const encryptedToken = typeof body.canvas_token === "string" && body.canvas_token.trim() ? encryptToken(body.canvas_token.trim()) : existing?.encryptedCanvasToken || null;
+      await prisma.userSettings.upsert({ where: { userId }, update: { appMode: requestedMode ?? existing?.appMode ?? "demo", canvasDomain: typeof body.canvas_domain === "string" && body.canvas_domain.trim() ? body.canvas_domain.trim() : existing?.canvasDomain || "https://uncc.instructure.com", encryptedCanvasToken: encryptedToken }, create: { userId, appMode: requestedMode ?? "demo", canvasDomain: body.canvas_domain || "https://uncc.instructure.com", encryptedCanvasToken: encryptedToken } });
+      return NextResponse.json({ success: true });
+    }
+    const db = getDb();
     ensureTenantUser(userId);
 
     const existing = db.prepare("SELECT * FROM user_settings WHERE user_id = ?").get(userId) as any;
@@ -75,6 +93,7 @@ export async function POST(req: Request) {
 
     // Changing display mode must never replace or delete persisted tenant data.
     // Demo data is created only for a brand-new empty tenant by GET /api/courses.
+    if (appMode === "demo") seedDemoDocuments(userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
     const authResponse = authErrorResponse(err);

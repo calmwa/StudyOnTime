@@ -39,7 +39,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
       <div className="glass-panel rounded-xl p-4 border border-border flex flex-col justify-between relative overflow-hidden group">
         <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-full blur-2xl group-hover:bg-blue-500/10 transition-all" />
         <div className="flex items-center justify-between text-gray-400 mb-2">
-          <span className="text-xs font-bold uppercase tracking-wider">Today's Study Budget</span>
+          <span className="text-xs font-bold uppercase tracking-wider">Today&apos;s Study Budget</span>
           <Clock className="w-4 h-4 text-blue-400" />
         </div>
         <div className="flex items-baseline space-x-2">

@@ -2,6 +2,7 @@ export interface RetrievedChunk {
   id: string;
   document_id: string;
   file_name: string;
+  canvas_url?: string;
   course_id: string;
   course_code?: string;
   chunk_index: number;

@@ -3,13 +3,14 @@ import { CanvasApiError, CanvasConfigurationError, syncCanvasToDatabase } from "
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { decryptToken } from "@/lib/crypto";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
+import { enqueueCanvasSync } from "@/lib/jobs";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const db = getDb();
     const userId = requireTenantUserId(req);
-    ensureTenantUser(userId);
+    if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
 
     let token = typeof body.token === "string" ? body.token.trim() : "";
     let domain = typeof body.domain === "string" ? body.domain.trim() : "";
@@ -22,11 +23,12 @@ export async function POST(req: Request) {
       selectedCourseIds = [...new Set(body.selectedCourseIds as number[])];
     }
 
-    const row = db.prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
+    const db = isMysqlConfigured() ? null : getDb();
+    const row = isMysqlConfigured() ? await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } }) : db!.prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
     if (!token) {
-      token = row?.encrypted_canvas_token ? decryptToken(row.encrypted_canvas_token) : "";
+      token = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) ? decryptToken(("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) as string) : "";
     }
-    if (!domain) domain = row?.canvas_domain || "";
+    if (!domain) domain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain) || "";
 
     if (!token) {
       return NextResponse.json({ error: "Canvas API Token is required to sync" }, { status: 400 });
@@ -34,10 +36,16 @@ export async function POST(req: Request) {
 
     domain = domain || "https://uncc.instructure.com";
 
+    if (isMysqlConfigured() && body.async === true) {
+      const job = await enqueueCanvasSync(userId, { domain, selectedCourseIds });
+      return NextResponse.json({ success: true, queued: true, job_id: job.id }, { status: 202 });
+    }
+
     // The client cannot bypass the server's JIT window. A future privileged job may
     // call syncCanvasToDatabase with forceSync=true directly when appropriate.
     const result = await syncCanvasToDatabase(token, domain, selectedCourseIds, userId, false);
-    db.prepare(`
+    if (isMysqlConfigured()) await prisma.userSettings.update({ where: { userId }, data: { appMode: "live" } });
+    else db!.prepare(`
       INSERT INTO user_settings (user_id, app_mode) VALUES (?, 'live')
       ON CONFLICT(user_id) DO UPDATE SET app_mode='live'
     `).run(userId);

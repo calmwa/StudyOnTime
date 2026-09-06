@@ -1,0 +1,21 @@
+node_modules
+.next
+academic_copilot.db
+academic_copilot.db-shm
+academic_copilot.db-wal
+.env
+.env.local
+uploads
+data/vectors
+.mysql-data
+
+.DS_Store
+*.tsbuildinfo
+playwright-report/
+test-results/
+.vercel/
+
+# Environment files may contain credentials. Keep only the template.
+.env.*
+!.env.example
+*.log

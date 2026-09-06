@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { generateStudyPlan, SchedulableAssignment } from "@/lib/scheduler";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
 /**
  * POST /api/scheduler/generate
@@ -13,13 +15,22 @@ import { generateStudyPlan, SchedulableAssignment } from "@/lib/scheduler";
  */
 export async function POST(req: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(req);
-    ensureTenantUser(userId);
+    if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
 
     const body = await req.json().catch(() => ({}));
     const maxHoursPerDay = Number(body.max_hours_per_day) || 4;
     const planDays = Number(body.plan_days) || 14;
+    if (isMysqlConfigured()) {
+      const rows = await prisma.assignment.findMany({ where: { userId, isGraded: false, isSubmitted: false, dueAt: { gt: new Date() } }, include: { course: { select: { code: true, color: true } }, category: { select: { weight: true } } }, orderBy: { dueAt: "asc" } });
+      const assignments = rows.map((a) => ({ id: a.id, course_id: a.courseId, course_code: a.course.code, course_color: a.course.color, name: a.name, due_at: a.dueAt?.toISOString() ?? null, points_possible: a.pointsPossible, assignment_type: a.assignmentType, is_graded: a.isGraded, is_submitted: a.isSubmitted, category_weight: a.category?.weight ?? 10 } satisfies SchedulableAssignment));
+      await prisma.studyTask.deleteMany({ where: { userId, taskType: "ai_scheduled", isCompleted: false, actualMinutes: 0 } });
+      const blocks = generateStudyPlan(assignments, { maxMinutesPerDay: maxHoursPerDay * 60, planDays });
+      for (const block of blocks) { const id = `sched-${createHash("sha256").update(JSON.stringify([userId, block.assignment_id, block.scheduled_date])).digest("hex")}`; await prisma.studyTask.upsert({ where: { id }, update: { scheduledDate: new Date(`${block.scheduled_date}T00:00:00.000Z`), plannedMinutes: block.planned_minutes, title: block.title }, create: { id, userId, courseId: block.course_id, assignmentId: block.assignment_id, title: block.title, scheduledDate: new Date(`${block.scheduled_date}T00:00:00.000Z`), plannedMinutes: block.planned_minutes, taskType: block.task_type } }); }
+      const tasks = await prisma.studyTask.findMany({ where: { userId, taskType: "ai_scheduled" }, include: { course: { select: { code: true, color: true } } }, orderBy: { scheduledDate: "asc" } });
+      return NextResponse.json({ success: true, generated: blocks.length, tasks: tasks.map((t) => ({ ...t, scheduled_date: t.scheduledDate.toISOString().slice(0, 10), planned_minutes: t.plannedMinutes, actual_minutes: t.actualMinutes, is_completed: t.isCompleted, task_type: t.taskType, course_code: t.course.code, course_color: t.course.color })) });
+    }
+    const db = getDb();
 
     // Load all ungraded, unsubmitted assignments with their category weights
     const assignments = db.prepare(`
@@ -70,7 +81,7 @@ export async function POST(req: Request) {
 
     const insertMany = db.transaction((tasks: typeof blocks) => {
       for (const block of tasks) {
-        const id = `sched-${block.assignment_id.slice(0, 8)}-${block.scheduled_date}-${userId.slice(0, 6)}`;
+        const id = `sched-${createHash("sha256").update(JSON.stringify([userId, block.assignment_id, block.scheduled_date])).digest("hex")}`;
         insertTask.run(
           id,
           userId,

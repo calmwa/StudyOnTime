@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
 const DEFAULTS = {
   max_hours_per_day: 4,
@@ -14,19 +15,25 @@ const DEFAULTS = {
  */
 export async function GET(req: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(req);
+    if (isMysqlConfigured()) {
+      await ensurePrismaTenantUser(userId);
+      const row = await prisma.userSettings.findUnique({ where: { userId }, select: { schedulerPrefsJson: true } });
+      let settings = { ...DEFAULTS };
+      if (row?.schedulerPrefsJson) { try { settings = { ...DEFAULTS, ...JSON.parse(row.schedulerPrefsJson) }; } catch { /* ignore malformed settings */ } }
+      return NextResponse.json({ success: true, settings });
+    }
+    const db = getDb();
     ensureTenantUser(userId);
 
-    // Scheduler prefs are stored as a JSON blob in user_settings under key 'scheduler_prefs'
     const prefsRow = db.prepare(
-      "SELECT value FROM settings WHERE key = ?"
-    ).get(`scheduler_prefs_${userId}`) as { value?: string } | undefined;
+      "SELECT scheduler_prefs_json FROM user_settings WHERE user_id = ?"
+    ).get(userId) as { scheduler_prefs_json?: string } | undefined;
 
     let prefs = { ...DEFAULTS };
-    if (prefsRow?.value) {
+    if (prefsRow?.scheduler_prefs_json) {
       try {
-        prefs = { ...DEFAULTS, ...JSON.parse(prefsRow.value) };
+        prefs = { ...DEFAULTS, ...JSON.parse(prefsRow.scheduler_prefs_json) };
       } catch {
         /* ignore malformed */
       }
@@ -46,8 +53,16 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(req);
+    if (isMysqlConfigured()) {
+      await ensurePrismaTenantUser(userId);
+      const body = await req.json();
+      const maxHours = Number(body.max_hours_per_day); const planDays = Number(body.plan_days);
+      const settings = { max_hours_per_day: Number.isFinite(maxHours) && maxHours >= 1 && maxHours <= 16 ? maxHours : DEFAULTS.max_hours_per_day, plan_days: Number.isFinite(planDays) && planDays >= 3 && planDays <= 30 ? planDays : DEFAULTS.plan_days, auto_redistribute: Boolean(body.auto_redistribute ?? DEFAULTS.auto_redistribute) };
+      await prisma.userSettings.upsert({ where: { userId }, update: { schedulerPrefsJson: JSON.stringify(settings) }, create: { userId, schedulerPrefsJson: JSON.stringify(settings) } });
+      return NextResponse.json({ success: true, settings });
+    }
+    const db = getDb();
     ensureTenantUser(userId);
 
     const body = await req.json();
@@ -64,9 +79,11 @@ export async function POST(req: Request) {
       auto_redistribute: Boolean(body.auto_redistribute ?? DEFAULTS.auto_redistribute),
     };
 
-    db.prepare(
-      "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)"
-    ).run(`scheduler_prefs_${userId}`, JSON.stringify(prefs));
+    db.prepare(`
+      INSERT INTO user_settings (user_id, scheduler_prefs_json, updated_at)
+      VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(user_id) DO UPDATE SET scheduler_prefs_json=excluded.scheduler_prefs_json, updated_at=excluded.updated_at
+    `).run(userId, JSON.stringify(prefs));
 
     return NextResponse.json({ success: true, settings: prefs });
   } catch (err: any) {

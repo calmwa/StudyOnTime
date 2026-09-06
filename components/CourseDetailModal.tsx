@@ -209,7 +209,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
               <div className="flex items-center space-x-2">
                 <Sliders className="w-5 h-5 text-emerald-400" />
                 <div>
-                  <h3 className="text-sm font-bold text-white">"What-If" Grade Simulator</h3>
+                  <h3 className="text-sm font-bold text-white">&quot;What-If&quot; Grade Simulator</h3>
                   <p className="text-xs text-gray-400">Drag sliders on upcoming assignments to simulate your final grade</p>
                 </div>
               </div>

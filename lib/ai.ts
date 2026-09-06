@@ -3,6 +3,8 @@ export type AIProvider = "gemini" | "ollama";
 
 export class AIConfigurationError extends Error {}
 
+const AI_TIMEOUT_MS = 12_000;
+
 function provider(): AIProvider {
   const selected = (process.env.AI_PROVIDER || "ollama").toLowerCase();
   if (selected !== "gemini" && selected !== "ollama") throw new AIConfigurationError("AI_PROVIDER must be gemini or ollama");
@@ -35,6 +37,7 @@ async function generateGemini(messages: AIMessage[]): Promise<{ provider: AIProv
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents }),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Gemini request failed (${response.status})`);
   const data = await response.json();
@@ -49,6 +52,7 @@ async function generateOllama(messages: AIMessage[]): Promise<{ provider: AIProv
   const response = await fetch(`${base}/api/chat`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, messages, stream: false }),
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Ollama request failed (${response.status})`);
   const data = await response.json();

@@ -2,10 +2,14 @@ import crypto from "crypto";
 
 // Fallback encryption secret for local development (32 bytes)
 const DEFAULT_SECRET = "uncc-academic-copilot-dev-secret-key-32b!";
-const ENCRYPTION_SECRET = process.env.ENCRYPTION_SECRET || DEFAULT_SECRET;
+const configuredSecret = process.env.ENCRYPTION_SECRET;
+const ENCRYPTION_SECRET = configuredSecret || DEFAULT_SECRET;
 
 // Derive a 32-byte key using SHA-256 from the configured secret
 function getEncryptionKey(): Buffer {
+  if (process.env.NODE_ENV === "production" && (!configuredSecret || configuredSecret.length < 32)) {
+    throw new Error("ENCRYPTION_SECRET must be configured with at least 32 random characters in production");
+  }
   return crypto.createHash("sha256").update(ENCRYPTION_SECRET).digest();
 }
 

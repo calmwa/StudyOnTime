@@ -18,6 +18,10 @@ export function ensureTenantUser(userId: string, email?: string, name?: string):
 }
 
 export function getDb(): Database.Database {
+  if (process.env.DATABASE_URL?.startsWith("mysql://")) throw new Error("SQLite must not be opened when MySQL is configured");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Production requires a MySQL DATABASE_URL; SQLite is local-development only");
+  }
   if (!dbInstance) {
     dbInstance = new Database(dbPath);
     dbInstance.pragma("journal_mode = WAL");
@@ -47,11 +51,15 @@ function initSchema(db: Database.Database) {
       canvas_domain TEXT DEFAULT 'https://uncc.instructure.com',
       encrypted_canvas_token TEXT,
       ai_credits_used INTEGER DEFAULT 0,
+      scheduler_prefs_json TEXT,
       last_synced_at DATETIME,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
     );
   `);
+
+  // Forward-compatible local migration for scheduler preferences.
+  try { db.exec("ALTER TABLE user_settings ADD COLUMN scheduler_prefs_json TEXT"); } catch { /* already present */ }
 
   // Legacy settings table support during transition
   db.exec(`

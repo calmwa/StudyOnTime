@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser } from "@/lib/db";
+import { ensurePrismaTenantUser, isMysqlConfigured } from "@/lib/prisma";
 import { generateAIResponse, AIMessage } from "@/lib/ai";
 
 export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
-    ensureTenantUser(userId);
+    if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
     const body = await request.json();
     const result = await generateAIResponse(body.messages as AIMessage[], body.provider);
     return NextResponse.json({ success: true, ...result }, { headers: { "Cache-Control": "no-store" } });

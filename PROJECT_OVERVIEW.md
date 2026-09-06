@@ -126,7 +126,7 @@ All tables use `TEXT PRIMARY KEY` UUIDs generated client-side for predictable, c
 
 ## Planned Phases
 
-The current codebase includes an initial PostgreSQL/Prisma target schema, authenticated tenant boundaries, an adaptive scheduler, provider-neutral Gemini/Ollama chat, and hardened Canvas ingestion. It remains a local SQLite application until the database cutover is completed.
+The current codebase includes a MySQL/Prisma target schema, authenticated tenant boundaries, an adaptive scheduler, provider-neutral Gemini/Ollama chat, and hardened Canvas ingestion. SQLite remains available only for local development compatibility.
 
 | Phase | Feature | Core Technologies |
 | :--- | :--- | :--- |

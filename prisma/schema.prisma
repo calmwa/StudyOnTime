@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -23,6 +23,7 @@ model User {
   documentChunks DocumentChunk[]
   subscriptions  Subscription[]
   entitlements   Entitlement[]
+  syncJobs       SyncJob[]
 
   @@map("users")
 }
@@ -33,6 +34,7 @@ model UserSettings {
   canvasDomain         String    @default("https://uncc.instructure.com") @map("canvas_domain")
   encryptedCanvasToken String?   @map("encrypted_canvas_token")
   aiCreditsUsed        Int       @default(0) @map("ai_credits_used")
+  schedulerPrefsJson   String?   @map("scheduler_prefs_json") @db.Text
   lastSyncedAt         DateTime? @map("last_synced_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
   user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -88,7 +90,7 @@ model Assignment {
   categoryId      String?             @map("category_id")
   canvasId        Int?                @map("canvas_id")
   name            String
-  description     String?
+  description     String?             @db.Text
   dueAt           DateTime?           @map("due_at")
   pointsPossible  Float               @default(100) @map("points_possible")
   scoreReceived   Float?              @map("score_received")
@@ -134,7 +136,7 @@ model Announcement {
   courseId   String   @map("course_id")
   canvasId   Int?     @map("canvas_id")
   title      String
-  message    String
+  message    String   @db.Text
   postedAt   DateTime @default(now()) @map("posted_at")
   authorName String?  @map("author_name")
   isRead     Boolean  @default(false) @map("is_read")
@@ -175,7 +177,7 @@ model DocumentChunk {
   documentId  String   @map("document_id")
   courseId    String   @map("course_id")
   chunkIndex  Int      @map("chunk_index")
-  content     String
+  content     String   @db.Text
   tokenCount  Int      @default(0) @map("token_count")
   createdAt   DateTime @default(now()) @map("created_at")
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -213,4 +215,23 @@ model Entitlement {
 
   @@unique([userId, feature])
   @@map("entitlements")
+}
+
+model SyncJob {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  jobType     String    @map("job_type")
+  payloadJson String?   @map("payload_json") @db.Text
+  status      String    @default("queued")
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now()) @map("available_at")
+  lockedAt    DateTime? @map("locked_at")
+  lastError   String?   @map("last_error") @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([userId, createdAt])
+  @@map("sync_jobs")
 }

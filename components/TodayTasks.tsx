@@ -119,7 +119,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center space-x-2">
             <BrainCircuit className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-white">Today's Study Plan</h2>
+            <h2 className="text-sm font-bold uppercase tracking-wider text-white">Today&apos;s Study Plan</h2>
           </div>
           <div className="flex items-center space-x-1.5">
             {/* Weekly Scheduler button */}

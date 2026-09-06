@@ -1,10 +1,38 @@
 import { getDb, DEFAULT_USER_ID } from "./db";
+import { hashFile } from "./crypto";
+import { chunkText } from "./rag";
+
+const DEMO_MATERIALS: Record<string, string> = {
+  "ITCS 6150": "Intelligent Systems study notes. A* search combines path cost g(n) with heuristic h(n). An admissible heuristic never overestimates. Q-learning updates Q(s,a) toward r plus discounted max next-action value.",
+  "ITCS 6156": "Machine Learning study notes. Logistic regression uses the sigmoid function. Gradient descent updates parameters opposite the loss gradient. Backpropagation applies the chain rule and dropout can reduce overfitting.",
+  "ITCS 6114": "Algorithms study notes. Bellman-Ford computes shortest paths with negative edge weights. Dijkstra relies on nonnegative weights. Dynamic programming uses optimal substructure and overlapping subproblems.",
+  "ITCS 6158": "NLP study notes. Self-attention uses query, key, and value projections. Retrieval-augmented generation retrieves relevant passages before generation. LoRA trains low-rank adapters while freezing base weights.",
+};
+
+export function seedDemoDocuments(userId: string = DEFAULT_USER_ID) {
+  const db = getDb();
+  const insertDocument = db.prepare(`INSERT OR IGNORE INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes) VALUES (?,?,?,?,?,'text/plain',?)`);
+  const insertChunk = db.prepare(`INSERT OR IGNORE INTO document_chunks (id,user_id,document_id,course_id,chunk_index,content,token_count) VALUES (?,?,?,?,?,?,?)`);
+  const courses = db.prepare("SELECT id, code FROM courses WHERE user_id = ?").all(userId) as { id: string; code: string }[];
+  const tx = db.transaction(() => {
+    for (const course of courses) {
+      const material = DEMO_MATERIALS[course.code];
+      if (!material) continue;
+      const documentId = `doc-demo-${course.code.replace(/[^A-Za-z0-9]/g, "")}-${userId}`;
+      insertDocument.run(documentId, userId, course.id, `${course.code.replace(/\s+/g, "-").toLowerCase()}-study-notes.txt`, hashFile(material), Buffer.byteLength(material));
+      chunkText(material).forEach((chunk, index) => insertChunk.run(`${documentId}-${index}`, userId, documentId, course.id, index, chunk, chunk.split(/\s+/).length));
+    }
+  });
+  tx();
+}
 
 export function seedDemoData(userId: string = DEFAULT_USER_ID) {
   const db = getDb();
 
   // Clear existing demo data for this tenant
   db.prepare("DELETE FROM announcements WHERE user_id = ?").run(userId);
+  db.prepare("DELETE FROM document_chunks WHERE user_id = ?").run(userId);
+  db.prepare("DELETE FROM documents WHERE user_id = ?").run(userId);
   db.prepare("DELETE FROM study_tasks WHERE user_id = ?").run(userId);
   db.prepare("DELETE FROM assignments WHERE user_id = ?").run(userId);
   db.prepare("DELETE FROM assignment_categories WHERE user_id = ?").run(userId);
@@ -461,6 +489,21 @@ export function seedDemoData(userId: string = DEFAULT_USER_ID) {
     VALUES (@id, @user_id, @course_id, @title, @message, @posted_at, @author_name)
   `);
 
+  const demoMaterials: Record<string, string> = {
+    "ITCS 6150": "Intelligent Systems study notes\n\nA* search combines the path cost g(n) with a heuristic h(n). An admissible heuristic never overestimates the remaining cost, which preserves optimality. In reinforcement learning, the Bellman optimality equation defines the value of an action using immediate reward plus the discounted value of the best next action. Q-learning updates Q(s,a) toward r + gamma max Q(s',a'). Exploration commonly uses an epsilon-greedy policy.",
+    "ITCS 6156": "Machine Learning study notes\n\nLogistic regression models the probability of a binary label with the sigmoid function. Gradient descent updates parameters opposite the gradient of the loss. Backpropagation applies the chain rule through a neural network, while convolutional layers share weights across local receptive fields. Regularization such as weight decay and dropout can reduce overfitting.",
+    "ITCS 6114": "Algorithms study notes\n\nBellman-Ford relaxes every graph edge repeatedly and can compute shortest paths with negative edge weights. Dijkstra's algorithm relies on nonnegative edge weights. Dynamic programming works when a problem has optimal substructure and overlapping subproblems. Ford-Fulkerson increases flow along augmenting paths until no path remains in the residual graph.",
+    "ITCS 6158": "NLP and LLM study notes\n\nSelf-attention computes query, key, and value projections and weights values according to query-key compatibility. Byte-pair encoding builds subword tokens by repeatedly merging frequent symbol pairs. Retrieval-augmented generation retrieves relevant passages before generation, improving grounding and allowing citations. LoRA trains low-rank adapter matrices while freezing most base model weights.",
+  };
+  const insertDocument = db.prepare(`
+    INSERT INTO documents (id, user_id, course_id, file_name, file_hash, content_type, size_bytes)
+    VALUES (?, ?, ?, ?, ?, 'text/plain', ?)
+  `);
+  const insertChunk = db.prepare(`
+    INSERT INTO document_chunks (id, user_id, document_id, course_id, chunk_index, content, token_count)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
   const transaction = db.transaction(() => {
     for (const c of courses) {
       insertCourse.run({
@@ -527,6 +570,15 @@ export function seedDemoData(userId: string = DEFAULT_USER_ID) {
           posted_at: ann.posted_at,
           author_name: ann.author_name,
         });
+      }
+
+      const material = demoMaterials[c.code];
+      if (material) {
+        const documentId = `doc-demo-${c.code.replace(/[^A-Za-z0-9]/g, "")}-${userId}`;
+        insertDocument.run(documentId, userId, c.id, `${c.code.replace(/\s+/g, "-").toLowerCase()}-study-notes.txt`, hashFile(material), Buffer.byteLength(material));
+        for (const [index, chunk] of chunkText(material).entries()) {
+          insertChunk.run(`${documentId}-${index}`, userId, documentId, c.id, index, chunk, chunk.split(/\s+/).length);
+        }
       }
     }
   });

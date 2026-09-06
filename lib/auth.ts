@@ -47,14 +47,15 @@ export function createSessionToken(session: Session): string {
 
 export function verifySessionToken(token: string): Session | null {
   try {
-    const [payload, signature] = token.split(".");
+    const [payload, signature, extra] = token.split(".");
+    if (extra !== undefined) return null;
     if (!payload || !signature) return null;
     const expected = createHmac("sha256", secret()).update(payload).digest("base64url");
     const a = Buffer.from(signature);
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
     const parsed = JSON.parse(decode(payload)) as Session;
-    if (!parsed || typeof parsed.userId !== "string" || !parsed.userId.trim()) return null;
+    if (!parsed || typeof parsed.userId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(parsed.userId)) return null;
     if (parsed.expiresAt && parsed.expiresAt <= Math.floor(Date.now() / 1000)) return null;
     return parsed;
   } catch {
@@ -63,9 +64,12 @@ export function verifySessionToken(token: string): Session | null {
 }
 
 export function getSession(request: Request): Session | null {
+  const verified = verifySessionToken(request.headers.get("x-ac-verified-session") || "");
+  if (verified) return verified;
   const cookieHeader = request.headers.get("cookie") || "";
   const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("ac_session="));
-  const cookieToken = cookie ? decodeURIComponent(cookie.slice("ac_session=".length)) : "";
+  let cookieToken = "";
+  try { cookieToken = cookie ? decodeURIComponent(cookie.slice("ac_session=".length)) : ""; } catch { return null; }
   const authorization = request.headers.get("authorization") || "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
   const session = verifySessionToken(cookieToken || bearer);

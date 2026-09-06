@@ -3,11 +3,19 @@ import { CanvasApiError, CanvasConfigurationError, fetchCanvasCourses } from "@/
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { decryptToken } from "@/lib/crypto";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(request);
+    if (isMysqlConfigured()) {
+      await ensurePrismaTenantUser(userId);
+      const userSetting = await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } });
+      const token = userSetting?.encryptedCanvasToken ? decryptToken(userSetting.encryptedCanvasToken) : "";
+      if (!token) return NextResponse.json({ error: "No Canvas API token configured" }, { status: 400 });
+      return NextResponse.json({ courses: await fetchCanvasCourses(token, userSetting?.canvasDomain || undefined) });
+    }
+    const db = getDb();
     ensureTenantUser(userId);
 
     const userSetting = db.prepare(`

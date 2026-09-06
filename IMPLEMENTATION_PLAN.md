@@ -6,7 +6,7 @@ A high-performance, 100% local academic command center and AI study copilot desi
 
 ## 🚦 Phase Status Overview
 
-> Stabilization, grade correctness, authenticated tenant boundaries, the adaptive scheduler, and a provider-neutral AI chat endpoint are implemented. PostgreSQL/Prisma scaffolding is available in `prisma/schema.prisma`; provider login and the adapter cutover remain deployment prerequisites.
+> Stabilization, grade correctness, authenticated tenant boundaries, the adaptive scheduler, provider-neutral AI chat, and the MySQL/Prisma adapter cutover are implemented. SQLite remains only as a local-development fallback.
 
 | Component / Feature | Description | Status |
 | :--- | :--- | :--- |
@@ -15,9 +15,9 @@ A high-performance, 100% local academic command center and AI study copilot desi
 | **Canvas Live Announcements Feed** | Real-time professor updates, deadline extensions & unread badges |  **Completed** |
 | **Local SQLite Gradebook & What-If Sim** | Real-time weighted grades, sliders for prospective final grades |  **Completed** |
 | **Canvas API Integration Module** | Direct token sync from `uncc.instructure.com` with course selector |  **Completed** |
-| **Phase 2: AI Syllabus Ingestor** | Multi-modal PDF OCR $\to$ Gemini $\to$ SQLite schema builder | ⏳ Up Next |
-| **Phase 3: Adaptive Study Scheduler** | Dynamic daily study hours budgeting with missed-day redistribution | 📅 Queued |
-| **Phase 4: Slide-Grounded AI Study Buddy** | Local vector embeddings + RAG Q&A with slide citations & quizzes | 📅 Queued |
+| **Phase 2: AI Syllabus Ingestor** | Multi-modal PDF OCR $\to$ Gemini $\to$ MySQL schema builder | **Completed for MySQL** — extraction endpoint can persist course metadata, categories, and assignments when `course_id` is supplied |
+| **Phase 3: Adaptive Study Scheduler** | Dynamic daily study hours budgeting with missed-day redistribution | **Completed** |
+| **Phase 4: Slide-Grounded AI Study Buddy** | Local vector embeddings + RAG Q&A with slide citations & quizzes | **Partial** — lexical RAG, uploads, Canvas sync, fallback AI, source links, and grounded quiz endpoint exist; embeddings remain |
 | **Phase 5: Academic Chatbot Co-pilot** | Global chat assistant with function calling for tasks & schedule | 📅 Queued |
 
 ---

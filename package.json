@@ -4,13 +4,23 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "prisma:validate": "prisma validate --schema prisma/schema.prisma"
+    "prisma:validate": "prisma validate --schema prisma/schema.prisma",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "migrate:sqlite:mysql": "node scripts/migrate_sqlite_to_mysql.js",
+    "typecheck": "tsc --noEmit",
+    "test:integration": "tsx --test tests/integration/*.test.ts",
+    "check:deployment": "node scripts/check-deployment.cjs",
+    "db:deploy": "prisma migrate deploy",
+    "test:browser": "tsx scripts/browser-smoke.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1127.0",
+    "@aws-sdk/s3-request-presigner": "^3.1127.0",
+    "@clerk/nextjs": "^7.9.0",
     "@prisma/client": "^6.12.0",
     "better-sqlite3": "^11.8.1",
     "clsx": "^2.1.1",
@@ -27,13 +37,20 @@
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^20.17.16",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.3.4",
     "postcss": "^8.5.23",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.23.13",
     "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

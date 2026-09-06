@@ -35,6 +35,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [selectedCourseIds, setSelectedCourseIds] = useState<number[]>([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(false);
 
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [dataError, setDataError] = useState("");
+  const deleteData = async () => {
+    setDeleting(true);
+    setDataError("");
+    try {
+      const response = await fetch("/api/account/data", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: deleteConfirmation }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Deletion failed");
+      window.location.reload();
+    } catch (error) { setDataError(error instanceof Error ? error.message : "Deletion failed"); }
+    finally { setDeleting(false); }
+  };
+
   if (!isOpen) return null;
 
   const activeUni = findUniversityByDomain(domain);
@@ -117,7 +132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <li>Log in to <a href={domain} target="_blank" rel="noreferrer" className="text-blue-400 underline inline-flex items-center">{domain.replace(/^https?:\/\//, "")} <ExternalLink className="w-2.5 h-2.5 ml-0.5" /></a></li>
               <li>Click <strong>Account</strong> (top left) → <strong>Settings</strong></li>
               <li>Scroll down to <strong>Approved Integrations</strong> and click <strong>+ New Access Token</strong></li>
-              <li>Give it a purpose (e.g. "Academic Copilot") and paste the generated token below.</li>
+              <li>Give it a purpose (e.g. &quot;Academic Copilot&quot;) and paste the generated token below.</li>
             </ol>
             <p className="text-[11px] text-emerald-400 font-medium">Note: Your Canvas token is encrypted with AES-256-GCM at rest and never exposed in plaintext.</p>
           </div>
@@ -283,6 +298,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        <div className="p-4 border-t border-border space-y-2">
+          <a href="/api/account/export" className="text-sm text-emerald-400">Export my data</a>
+          <p className="text-xs text-gray-400">Delete your courses, tasks, documents, and saved Canvas token. Your login remains available.</p>
+          <div className="flex gap-2">
+            <input aria-label="Type DELETE to confirm" placeholder="Type DELETE to confirm" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} className="bg-surface-raised border border-border rounded px-2 text-sm" />
+            <button disabled={deleting || deleteConfirmation !== "DELETE"} onClick={deleteData} className="text-sm text-rose-400 disabled:opacity-40">{deleting ? "Deleting…" : "Delete my data"}</button>
+          </div>
+          {dataError && <p role="alert" className="text-xs text-rose-400">{dataError}</p>}
         </div>
 
         {/* Footer */}

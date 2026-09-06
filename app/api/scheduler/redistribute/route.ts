@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { redistributeMissedSessions, MissedTask } from "@/lib/scheduler";
+import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
 /**
  * POST /api/scheduler/redistribute
@@ -12,9 +13,8 @@ import { redistributeMissedSessions, MissedTask } from "@/lib/scheduler";
  */
 export async function POST(req: Request) {
   try {
-    const db = getDb();
     const userId = requireTenantUserId(req);
-    ensureTenantUser(userId);
+    if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
 
     const body = await req.json().catch(() => ({}));
     const maxHoursPerDay = Number(body.max_hours_per_day) || 4;
@@ -23,6 +23,16 @@ export async function POST(req: Request) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    if (isMysqlConfigured()) {
+      const missed = await prisma.studyTask.findMany({ where: { userId, isCompleted: false, scheduledDate: { lt: today } } });
+      if (!missed.length) return NextResponse.json({ success: true, redistributed: 0, message: "No missed tasks to redistribute." });
+      const current = await prisma.studyTask.findMany({ where: { userId, isCompleted: false, scheduledDate: { gte: today } }, select: { scheduledDate: true, plannedMinutes: true } });
+      const existingMinutesByDate: Record<string, number> = {}; for (const t of current) { const key = t.scheduledDate.toISOString().slice(0, 10); existingMinutesByDate[key] = (existingMinutesByDate[key] || 0) + t.plannedMinutes; }
+      const changes = redistributeMissedSessions(missed.map((t) => ({ id: t.id, course_id: t.courseId, title: t.title, planned_minutes: t.plannedMinutes, scheduled_date: t.scheduledDate.toISOString().slice(0, 10) })), { maxMinutesPerDay: maxHoursPerDay * 60, planDays, today, existingMinutesByDate });
+      for (const change of changes) await prisma.studyTask.updateMany({ where: { id: change.id, userId }, data: { scheduledDate: new Date(`${change.new_scheduled_date}T00:00:00.000Z`) } });
+      return NextResponse.json({ success: true, redistributed: changes.length, skipped: missed.length - changes.length, updates: changes });
+    }
+    const db = getDb();
 
     // Find missed tasks: incomplete, scheduled before today
     const missedTasks = db.prepare(`
