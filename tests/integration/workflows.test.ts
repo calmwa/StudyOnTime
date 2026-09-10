@@ -7,7 +7,7 @@ loadEnvConfig(process.cwd());
 // Explicit opt-in: these tests create and delete only disposable test tenants.
 const enabled = process.env.RUN_MYSQL_TESTS === "1";
 test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, and jobs", { skip: !enabled }, async () => {
-  const { prisma } = await import("../../lib/prisma");
+  const { prisma, ensurePrismaTenantUser } = await import("../../lib/prisma");
   const { createSessionToken } = await import("../../lib/auth");
   const { getDb } = await import("../../lib/db");
   const courses = await import("../../app/api/courses/route");
@@ -28,17 +28,29 @@ test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, a
   const req = (user: string, method = "GET", body?: unknown, pathname = "/api/test") => new Request(`http://localhost${pathname}`, { method, headers: { authorization: `Bearer ${createSessionToken({ userId: user })}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const ok = async (response: Response) => { const body = await response.json(); assert.equal(response.status, 200, JSON.stringify(body)); return body; };
   try {
+    await Promise.all(Array.from({ length: 8 }, () => ensurePrismaTenantUser(a)));
+    assert.equal(await prisma.user.count({ where: { id: a } }), 1);
+    assert.equal(await prisma.userSettings.count({ where: { userId: a } }), 1);
+    const { consumeRequestBudget } = await import("../../lib/request-budget");
+    const fixedTime = Date.UTC(2026, 0, 1);
+    const burst = await Promise.all(Array.from({ length: 12 }, () => consumeRequestBudget(a, "ai", fixedTime)));
+    assert.equal(burst.filter(retry => retry === 0).length, 6, 'Concurrent MySQL callers must share one atomic budget');
+    // Current-time route calls start a fresh window after this historical fixture.
     assert.throws(() => getDb(), /SQLite must not/);
     assert.equal((await courses.GET(new Request("http://localhost/api/courses"))).status, 401);
     assert.equal((await ok(await courses.GET(req(a)))).courses.length, 0);
+    assert.equal((await ok(await courses.GET(req(a)))).overall.estimatedGPA, null);
     assert.equal((await ok(await courses.GET(req(b)))).courses.length, 0);
+    // Real Canvas tokens and content can exceed MySQL's old VARCHAR(191) limit.
+    await ok(await settings.POST(req(a, "POST", { canvas_token: "x".repeat(256) })));
+    assert.ok((await prisma.userSettings.findUniqueOrThrow({ where: { userId: a } })).encryptedCanvasToken!.length > 191);
     await ok(await settings.POST(req(a, "POST", { app_mode: "live", canvas_token: "fixture-token", canvas_domain: "https://canvas.example.edu" })));
-    let pageCount = 0;
+    let pageCount = 0, failPersistence = false;
     globalThis.fetch = async (input) => {
       const url = new URL(String(input));
       if (url.hostname === "canvas.example.edu") {
         if (url.pathname.endsWith("/courses")) { pageCount++; return Response.json([{ id: 901, course_code: "TEST 101", name: "Integration course", term: { name: "Test" } }]); }
-        if (url.pathname.endsWith("assignment_groups")) return Response.json([{ id: 902, name: "Projects", group_weight: 100, assignments: [903, 904].map(id => ({ id, name: `Project ${id}`, points_possible: 100, due_at: new Date(Date.now() + 7 * 86400000).toISOString() })) }]);
+        if (url.pathname.endsWith("assignment_groups")) return Response.json([{ id: 902, name: "Projects", group_weight: 100, assignments: [903, 904].map(id => ({ id, name: `Project ${id}`, description: failPersistence && id === 904 ? "x".repeat(70_000) : "", points_possible: 100, due_at: new Date(Date.now() + 7 * 86400000).toISOString() })) }]);
         if (url.pathname.endsWith("announcements")) return Response.json([]);
       }
       if (url.pathname === "/api/chat") return Response.json({ message: { content: "Gradient descent follows the negative gradient. [Source 1]" } });
@@ -49,7 +61,19 @@ test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, a
     assert.equal(pageCount, 1);
     const own = await ok(await courses.GET(req(a)));
     assert.equal(own.courses.length, 1);
+    assert.equal(own.overall.estimatedGPA, null, 'Ungraded courses must not fabricate a GPA');
     const courseId = own.courses[0].id, assignmentId = own.courses[0].assignments[0].id;
+    const longTitle = "Semester project ".repeat(30);
+    await prisma.assignment.update({ where: { id: assignmentId }, data: { name: longTitle } });
+    assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { id: assignmentId } })).name, longTitle);
+    const timestamp = (await prisma.userSettings.findUniqueOrThrow({ where: { userId: a } })).lastSyncedAt;
+    failPersistence = true;
+    const { syncCanvasToDatabase } = await import("../../lib/canvas");
+    const partial = await syncCanvasToDatabase('fixture-token', 'https://canvas.example.edu', undefined, a, true);
+    assert.ok(partial.errors.length); assert.equal(partial.syncedCoursesCount, 0);
+    assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { id: assignmentId } })).name, longTitle, 'A failed course transaction must roll back earlier assignments');
+    assert.deepEqual((await prisma.userSettings.findUniqueOrThrow({ where: { userId: a } })).lastSyncedAt, timestamp);
+    failPersistence = false;
     assert.equal((await ok(await courses.GET(req(b)))).courses.length, 0);
     await ok(await simulate.POST(req(a, "POST", { assignmentId, simulatedScore: 85 })));
     assert.equal((await simulate.POST(req(b, "POST", { assignmentId, simulatedScore: 1 }))).status, 404);

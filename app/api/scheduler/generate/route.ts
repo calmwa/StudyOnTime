@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
@@ -17,12 +18,13 @@ export async function POST(req: Request) {
   try {
     const userId = requireTenantUserId(req);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "scheduler"); if (limited) return limited;
 
     const body = await req.json().catch(() => ({}));
     const maxHoursPerDay = Number(body.max_hours_per_day) || 4;
     const planDays = Number(body.plan_days) || 14;
     if (isMysqlConfigured()) {
-      const rows = await prisma.assignment.findMany({ where: { userId, isGraded: false, isSubmitted: false, dueAt: { gt: new Date() } }, include: { course: { select: { code: true, color: true } }, category: { select: { weight: true } } }, orderBy: { dueAt: "asc" } });
+      const rows = await prisma.assignment.findMany({ where: { userId, isGraded: false, isSubmitted: false, isExcused: false, dueAt: { gt: new Date() } }, include: { course: { select: { code: true, color: true } }, category: { select: { weight: true } } }, orderBy: { dueAt: "asc" } });
       const assignments = rows.map((a) => ({ id: a.id, course_id: a.courseId, course_code: a.course.code, course_color: a.course.color, name: a.name, due_at: a.dueAt?.toISOString() ?? null, points_possible: a.pointsPossible, assignment_type: a.assignmentType, is_graded: a.isGraded, is_submitted: a.isSubmitted, category_weight: a.category?.weight ?? 10 } satisfies SchedulableAssignment));
       await prisma.studyTask.deleteMany({ where: { userId, taskType: "ai_scheduled", isCompleted: false, actualMinutes: 0 } });
       const blocks = generateStudyPlan(assignments, { maxMinutesPerDay: maxHoursPerDay * 60, planDays });
@@ -52,6 +54,7 @@ export async function POST(req: Request) {
       WHERE a.user_id = ?
         AND (a.is_graded = 0 OR a.is_graded IS NULL)
         AND (a.is_submitted = 0 OR a.is_submitted IS NULL)
+        AND (a.is_excused = 0 OR a.is_excused IS NULL)
         AND a.due_at IS NOT NULL
         AND a.due_at > datetime('now')
       ORDER BY a.due_at ASC

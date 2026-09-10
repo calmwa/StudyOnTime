@@ -3,8 +3,8 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 
 export const metadata: Metadata = {
-  title: "UNCC AI Academic Copilot",
-  description: "Executive Command Center & Grade Tracker for UNCC Graduate Studies",
+  title: "Academic Copilot | Plan, Focus, Learn",
+  description: "Plan study sessions, track course grades and deadlines, and learn from your own Canvas course material.",
 };
 
 export default function RootLayout({

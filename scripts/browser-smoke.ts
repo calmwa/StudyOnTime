@@ -20,7 +20,7 @@ async function main() {
     if (!response.ok()) throw new Error(`Courses returned ${response.status()}`);
     const data = await response.json();
     if (data.courses.length !== 0) throw new Error("New account received courses");
-    await page.getByTitle("Configure Canvas API Token & Settings").click();
+    await page.getByRole("button", { name: "Canvas connection and settings" }).click();
     await page.getByRole("link", { name: "Export my data" }).waitFor();
     await page.getByLabel("Type DELETE to confirm").fill("DELETE");
     const deleted = page.waitForResponse(response => response.url().endsWith("/api/account/data") && response.request().method() === "DELETE");

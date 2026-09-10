@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser, getDb } from "@/lib/db";
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
     const courseId = typeof body.course_id === "string" && body.course_id ? body.course_id : null;
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
+      const limited = await requestBudgetResponse(userId, "ai"); if (limited) return limited;
       const chunkRows = await prisma.documentChunk.findMany({ where: { userId, ...(courseId ? { courseId } : {}) }, include: { document: { select: { fileName: true, canvasUrl: true } }, course: { select: { code: true } } }, take: 10000 });
       const rows = chunkRows.map((row) => ({ id: row.id, document_id: row.documentId, file_name: row.document.fileName, canvas_url: row.document.canvasUrl || undefined, course_id: row.courseId, course_code: row.course.code, chunk_index: row.chunkIndex, content: row.content, score: 0 } satisfies RetrievedChunk));
       const sources = rankChunks(rows, query, Math.min(Number(body.top_k) || 6, 8));
@@ -43,6 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, answer, sources: sources.map(({ id, document_id, file_name, canvas_url, course_id, course_code, chunk_index, score }) => ({ id, document_id, file_name, source_url: canvas_url || `/api/documents/${encodeURIComponent(document_id)}`, course_id, course_code, chunk_index, score })), grounding: "indexed" }, { headers: { "Cache-Control": "no-store" } });
     }
     ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "ai"); if (limited) return limited;
     const db = getDb();
     const rows = db.prepare(`SELECT dc.id, dc.document_id, d.file_name, d.canvas_url, dc.course_id, c.code AS course_code, dc.chunk_index, dc.content FROM document_chunks dc JOIN documents d ON d.id=dc.document_id JOIN courses c ON c.id=dc.course_id WHERE dc.user_id = ? ${courseId ? "AND dc.course_id = ?" : ""} LIMIT 10000`).all(...(courseId ? [userId, courseId] : [userId])) as RetrievedChunk[];
     const sources = rankChunks(rows, query, Math.min(Number(body.top_k) || 6, 8));

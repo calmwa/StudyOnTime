@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser } from "@/lib/db";
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "ai"); if (limited) return limited;
     const body = await request.json();
     if (typeof body.text !== "string" || body.text.trim().length < 20 || body.text.length > 100_000) {
       return NextResponse.json({ error: "text must be between 20 and 100,000 characters" }, { status: 400 });

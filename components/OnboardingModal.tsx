@@ -19,6 +19,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { UNIVERSITIES, University, searchUniversities, findUniversityByDomain } from "@/lib/universities";
+import { requestJSON } from "@/lib/client-api";
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -74,32 +75,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleTestAndProceed = async () => {
     setIsTesting(true);
     setTestResult(null);
-    const res = await onTestConnection(token, activeDomain);
-    setTestResult(res);
-    setIsTesting(false);
-
-    if (res.success) {
-      // Save token & domain
+    setAvailableCourses([]);
+    setSelectedCourseIds([]);
+    try {
+      const res = await onTestConnection(token, activeDomain);
+      if (!res.success) { setTestResult(res); return; }
       await onSaveToken(token, activeDomain);
-
-      // Fetch courses for step 3
       setIsLoadingCourses(true);
-      try {
-        const cRes = await fetch("/api/canvas/courses");
-        const cData = await cRes.json();
-        if (cData.courses && cData.courses.length > 0) {
-          setAvailableCourses(cData.courses);
-          setSelectedCourseIds(cData.courses.map((c: any) => c.id));
-          setStep(3);
-        } else {
-          // If no courses or already synced, proceed
-          setStep(3);
-        }
-      } catch (err) {
-        console.error("Failed to load courses", err);
-      } finally {
-        setIsLoadingCourses(false);
-      }
+      const cData = await requestJSON<{ courses: any[] }>("/api/canvas/courses");
+      if (!Array.isArray(cData.courses)) throw new Error("Unable to load Canvas courses. Please try again.");
+      setAvailableCourses(cData.courses);
+      setSelectedCourseIds(cData.courses.map((c: any) => c.id));
+      setTestResult(res);
+      setStep(3);
+    } catch (error) {
+      setTestResult({ success: false, error: error instanceof Error ? error.message : "Unable to save Canvas connection. Please try again." });
+    } finally {
+      setIsTesting(false);
+      setIsLoadingCourses(false);
     }
   };
 
@@ -111,9 +104,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleFinalSync = async () => {
     setIsSyncing(true);
-    await onSyncCourses(selectedCourseIds);
-    setIsSyncing(false);
-    onClose();
+    try { await onSyncCourses(selectedCourseIds); onClose(); }
+    catch (error) { setTestResult({ success: false, error: error instanceof Error ? error.message : "Canvas sync failed. Please try again." }); }
+    finally { setIsSyncing(false); }
   };
 
   return (

@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { CanvasConfigurationError, testCanvasConnection } from "@/lib/canvas";
 import { getDb, ensureTenantUser } from "@/lib/db";
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
     const result = await testCanvasConnection(token, domain);
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   } catch (err: unknown) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     const message = err instanceof Error ? err.message : "Unable to test Canvas connection";
     return NextResponse.json({ success: false, error: message }, { status: err instanceof CanvasConfigurationError ? 400 : 500 });

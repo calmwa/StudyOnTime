@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { storeDocument } from "@/lib/storage";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -10,6 +11,7 @@ export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "documents"); if (limited) return limited;
     const body = await request.json();
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (content.length < 20 || content.length > 2_000_000) return NextResponse.json({ error: "content must be between 20 and 2,000,000 characters" }, { status: 400 });

@@ -10,7 +10,7 @@ function storage() {
   if (!remote) return null;
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = process.env;
   if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) throw new Error("Object storage is not configured");
-  return { bucket: S3_BUCKET, client: new S3Client({ endpoint: S3_ENDPOINT, region: process.env.S3_REGION || "auto", credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } }) };
+  return { bucket: S3_BUCKET, client: new S3Client({ endpoint: S3_ENDPOINT, region: process.env.S3_REGION || "auto", maxAttempts: 2, requestHandler: { connectionTimeout: 5_000, requestTimeout: 15_000 }, credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } }) };
 }
 function keyFor(userId: string, documentId: string) {
   return `documents/${createHash("sha256").update(userId).digest("hex")}/${createHash("sha256").update(documentId).digest("hex")}`;

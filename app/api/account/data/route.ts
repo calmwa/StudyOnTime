@@ -22,6 +22,8 @@ export async function DELETE(request: Request) {
       await prisma.user.deleteMany({ where: { id: userId } });
     } else {
       const db = getDb();
+      const documents = db.prepare("SELECT stored_path FROM documents WHERE user_id = ? AND stored_path IS NOT NULL").all(userId) as { stored_path: string }[];
+      for (const document of documents) await deleteStoredDocument(userId, document.stored_path);
       db.transaction(() => {
         for (const table of ["document_chunks", "documents", "study_tasks", "assignments", "assignment_categories", "announcements", "courses", "user_settings"]) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
         db.prepare("DELETE FROM users WHERE id = ?").run(userId);

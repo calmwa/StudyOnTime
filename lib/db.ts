@@ -1,7 +1,9 @@
 import Database from "better-sqlite3";
+import { mkdirSync } from "node:fs";
 import path from "path";
 
-const dbPath = path.join(process.cwd(), "academic_copilot.db");
+// Production never uses SQLite; exclude development paths from bundle tracing.
+const dbPath = process.env.NODE_ENV === "production" ? "" : path.resolve(process.cwd(), process.env.SQLITE_PATH || "academic_copilot.db");
 
 let dbInstance: Database.Database | null = null;
 
@@ -23,6 +25,7 @@ export function getDb(): Database.Database {
     throw new Error("Production requires a MySQL DATABASE_URL; SQLite is local-development only");
   }
   if (!dbInstance) {
+    mkdirSync(path.dirname(dbPath), { recursive: true });
     dbInstance = new Database(dbPath);
     dbInstance.pragma("journal_mode = WAL");
     dbInstance.pragma("foreign_keys = ON");
@@ -44,6 +47,16 @@ function initSchema(db: Database.Database) {
   `);
 
   // 2. User Settings (Encrypted tokens & JIT tracking)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS request_budgets (
+      user_id TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      window_start INTEGER NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, scope),
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
   db.exec(`
     CREATE TABLE IF NOT EXISTS user_settings (
       user_id TEXT PRIMARY KEY,
@@ -92,6 +105,13 @@ function initSchema(db: Database.Database) {
   `);
 
   // 4. Assignment Categories table (Tenant-scoped)
+  for (const column of ["canvas_current_grade TEXT", "canvas_grade_status TEXT", "apply_assignment_group_weights INTEGER"]) {
+    const name = column.split(" ")[0];
+    const columns = db.prepare("PRAGMA table_info(courses)").all() as { name: string }[];
+    if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE courses ADD COLUMN ${column}`);
+  }
+
+  // 4. Assignment Categories table (Tenant-scoped)
   db.exec(`
     CREATE TABLE IF NOT EXISTS assignment_categories (
       id TEXT PRIMARY KEY,
@@ -129,6 +149,13 @@ function initSchema(db: Database.Database) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_assignments_user_canvas ON assignments(user_id, canvas_id);
   `);
+
+  // 6. Study Tasks table (Tenant-scoped)
+  for (const column of ["is_excused INTEGER NOT NULL DEFAULT 0", "omit_from_final_grade INTEGER NOT NULL DEFAULT 0"]) {
+    const name = column.split(" ")[0];
+    const columns = db.prepare("PRAGMA table_info(assignments)").all() as { name: string }[];
+    if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE assignments ADD COLUMN ${column}`);
+  }
 
   // 6. Study Tasks table (Tenant-scoped)
   db.exec(`

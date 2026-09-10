@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
@@ -5,23 +6,39 @@ import { calculateCourseGrades, calculateRequiredScoreOnRemaining, CategoryWithA
 import { seedDemoData } from "@/lib/seed";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
+function gradeOptions(course: { apply_assignment_group_weights?: boolean | number | null; canvas_grade_status?: string | null; current_grade?: number | null; canvas_current_grade?: string | null }) {
+  const status = course.canvas_grade_status;
+  return {
+    weighted: course.apply_assignment_group_weights == null ? undefined : Boolean(course.apply_assignment_group_weights),
+    canvas: status === "available" || status === "unavailable" || status === "hidden"
+      ? { status: status as "available" | "unavailable" | "hidden", currentScore: course.current_grade ?? null, currentGrade: course.canvas_current_grade ?? null } : undefined,
+  };
+}
+
+// Existing dashboard estimate uses percentage bands, not Canvas's institution-specific letter labels.
+function estimatedGradePoint(percent: number): number {
+  return percent >= 90 ? 4 : percent >= 80 ? 3 : percent >= 70 ? 2 : 0;
+}
+
 async function getPrismaCourses(userId: string) {
   await ensurePrismaTenantUser(userId);
   const rows = await prisma.course.findMany({ where: { userId, isHidden: false }, orderBy: { code: "asc" }, include: { categories: { include: { assignments: true } }, assignments: true, tasks: true } });
   const now = new Date();
   const fourteenDaysFromNow = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
   const enrichedCourses = rows.map((course) => {
-    const structuredCategories = course.categories.map((category) => ({ id: category.id, name: category.name, weight: category.weight, assignments: category.assignments.map((assignment) => ({ id: assignment.id, name: assignment.name, points_possible: assignment.pointsPossible, score_received: assignment.scoreReceived, simulated_score: assignment.simulatedScore, is_graded: assignment.isGraded, due_at: assignment.dueAt?.toISOString() || null, assignment_type: assignment.assignmentType })) }));
-    const grades = calculateCourseGrades(structuredCategories);
-    const requiredForA = calculateRequiredScoreOnRemaining(structuredCategories, 90.0);
-    const requiredForB = calculateRequiredScoreOnRemaining(structuredCategories, 80.0);
-    const assignments = course.assignments.map((assignment) => ({ ...assignment, user_id: assignment.userId, course_id: assignment.courseId, category_id: assignment.categoryId, canvas_id: assignment.canvasId, points_possible: assignment.pointsPossible, score_received: assignment.scoreReceived, is_submitted: assignment.isSubmitted, is_graded: assignment.isGraded, difficulty_rating: assignment.difficultyRating, simulated_score: assignment.simulatedScore, assignment_type: assignment.assignmentType, due_at: assignment.dueAt?.toISOString() || null }));
-    const upcomingAssignments = assignments.filter((assignment) => { if (!assignment.due_at || assignment.is_graded || assignment.is_submitted) return false; const due = new Date(assignment.due_at); return due >= now && due <= fourteenDaysFromNow; });
-    return { id: course.id, user_id: course.userId, canvas_id: course.canvasId, code: course.code, name: course.name, instructor: course.instructor, term: course.term, color: course.color, target_grade: course.targetGrade, current_grade: course.currentGrade, is_hidden: course.isHidden, grading_scale_json: course.gradingScaleJson, categories: structuredCategories, assignments, tasks: course.tasks.map((task) => ({ ...task, user_id: task.userId, course_id: task.courseId, assignment_id: task.assignmentId, scheduled_date: task.scheduledDate.toISOString().slice(0, 10), planned_minutes: task.plannedMinutes, actual_minutes: task.actualMinutes, is_completed: task.isCompleted, task_type: task.taskType, created_at: task.createdAt.toISOString() })), upcomingAssignments, grades, requiredForA, requiredForB };
+    const structuredCategories = course.categories.map((category) => ({ id: category.id, name: category.name, weight: category.weight, assignments: category.assignments.map((assignment) => ({ id: assignment.id, name: assignment.name, points_possible: assignment.pointsPossible, score_received: assignment.scoreReceived, simulated_score: assignment.simulatedScore, is_graded: assignment.isGraded, is_submitted: assignment.isSubmitted, is_excused: assignment.isExcused, omit_from_final_grade: assignment.omitFromFinalGrade, due_at: assignment.dueAt?.toISOString() || null, assignment_type: assignment.assignmentType })) }));
+    const options = gradeOptions({ apply_assignment_group_weights: course.applyAssignmentGroupWeights, canvas_grade_status: course.canvasGradeStatus, current_grade: course.currentGrade, canvas_current_grade: course.canvasCurrentGrade });
+    const grades = calculateCourseGrades(structuredCategories, undefined, options);
+    const requiredForA = calculateRequiredScoreOnRemaining(structuredCategories, 90.0, options);
+    const requiredForB = calculateRequiredScoreOnRemaining(structuredCategories, 80.0, options);
+    const assignments = course.assignments.map((assignment) => ({ ...assignment, user_id: assignment.userId, course_id: assignment.courseId, category_id: assignment.categoryId, canvas_id: assignment.canvasId, points_possible: assignment.pointsPossible, score_received: assignment.scoreReceived, is_submitted: assignment.isSubmitted, is_graded: assignment.isGraded, is_excused: assignment.isExcused, omit_from_final_grade: assignment.omitFromFinalGrade, difficulty_rating: assignment.difficultyRating, simulated_score: assignment.simulatedScore, assignment_type: assignment.assignmentType, due_at: assignment.dueAt?.toISOString() || null }));
+    const upcomingAssignments = assignments.filter((assignment) => { if (!assignment.due_at || assignment.is_graded || assignment.is_submitted || assignment.is_excused) return false; const due = new Date(assignment.due_at); return due >= now && due <= fourteenDaysFromNow; });
+    return { id: course.id, user_id: course.userId, canvas_id: course.canvasId, code: course.code, name: course.name, instructor: course.instructor, term: course.term, color: course.color, target_grade: course.targetGrade, current_grade: course.currentGrade, canvas_current_grade: course.canvasCurrentGrade, canvas_grade_status: course.canvasGradeStatus, apply_assignment_group_weights: course.applyAssignmentGroupWeights, is_hidden: course.isHidden, grading_scale_json: course.gradingScaleJson, categories: structuredCategories, assignments, tasks: course.tasks.map((task) => ({ ...task, user_id: task.userId, course_id: task.courseId, assignment_id: task.assignmentId, scheduled_date: task.scheduledDate.toISOString().slice(0, 10), planned_minutes: task.plannedMinutes, actual_minutes: task.actualMinutes, is_completed: task.isCompleted, task_type: task.taskType, created_at: task.createdAt.toISOString() })), upcomingAssignments, grades, requiredForA, requiredForB };
   });
   const validGrades = enrichedCourses.map((course) => course.grades.currentGradePercent).filter((grade): grade is number => grade !== null);
   const averageGradePercent = validGrades.length ? validGrades.reduce((sum, grade) => sum + grade, 0) / validGrades.length : null;
-  const estimatedGPA = enrichedCourses.length ? Math.round(enrichedCourses.reduce((sum, course) => sum + ({ A: 4, B: 3, C: 2 }[course.grades.currentLetterGrade] || 0), 0) / enrichedCourses.length * 100) / 100 : 4;
+  const gradedCourses = enrichedCourses.filter(course => course.grades.currentGradePercent !== null);
+  const estimatedGPA = gradedCourses.length ? Math.round(gradedCourses.reduce((sum, course) => sum + estimatedGradePoint(course.grades.currentGradePercent!), 0) / gradedCourses.length * 100) / 100 : null;
   return { courses: enrichedCourses, overall: { averageGradePercent: averageGradePercent === null ? null : Math.round(averageGradePercent * 10) / 10, estimatedGPA, totalCourses: enrichedCourses.length } };
 }
 
@@ -65,6 +82,9 @@ export async function GET(request: Request) {
             score_received: a.score_received,
             simulated_score: a.simulated_score,
             is_graded: Boolean(a.is_graded),
+            is_submitted: Boolean(a.is_submitted),
+            is_excused: Boolean(a.is_excused),
+            omit_from_final_grade: Boolean(a.omit_from_final_grade),
             due_at: a.due_at,
             assignment_type: a.assignment_type,
           })),
@@ -72,15 +92,16 @@ export async function GET(request: Request) {
       });
 
       // Grade calculation
-      const gradeResult = calculateCourseGrades(structuredCategories);
-      const requiredForA = calculateRequiredScoreOnRemaining(structuredCategories, 90.0);
-      const requiredForB = calculateRequiredScoreOnRemaining(structuredCategories, 80.0);
+      const options = gradeOptions(course);
+      const gradeResult = calculateCourseGrades(structuredCategories, undefined, options);
+      const requiredForA = calculateRequiredScoreOnRemaining(structuredCategories, 90.0, options);
+      const requiredForB = calculateRequiredScoreOnRemaining(structuredCategories, 80.0, options);
 
       // Upcoming assignments (next 14 days)
       const now = new Date();
       const fourteenDaysFromNow = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
       const upcoming = courseAssignments.filter((a) => {
-        if (!a.due_at || a.is_graded || a.is_submitted) return false;
+        if (!a.due_at || a.is_graded || a.is_submitted || a.is_excused) return false;
         const due = new Date(a.due_at);
         return due >= now && due <= fourteenDaysFromNow;
       });
@@ -107,16 +128,13 @@ export async function GET(request: Request) {
       : null;
 
     // Convert to 4.0 scale (A=4.0, B=3.0, C=2.0, U=0.0)
-    let estimatedGPA = 4.0;
-    if (enrichedCourses.length > 0) {
-      const gpaSum = enrichedCourses.reduce((sum, c) => {
-        const letter = c.grades.currentLetterGrade;
-        if (letter === "A") return sum + 4.0;
-        if (letter === "B") return sum + 3.0;
-        if (letter === "C") return sum + 2.0;
-        return sum + 0.0;
+    let estimatedGPA: number | null = null;
+    const gradedCourses = enrichedCourses.filter(course => course.grades.currentGradePercent !== null);
+    if (gradedCourses.length > 0) {
+      const gpaSum = gradedCourses.reduce((sum, c) => {
+        return sum + estimatedGradePoint(c.grades.currentGradePercent!);
       }, 0);
-      estimatedGPA = Math.round((gpaSum / enrichedCourses.length) * 100) / 100;
+      estimatedGPA = Math.round((gpaSum / gradedCourses.length) * 100) / 100;
     }
 
     return NextResponse.json({
@@ -128,7 +146,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

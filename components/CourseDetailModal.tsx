@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award } from "lucide-react";
 import { CourseData } from "./CourseCard";
+import { calculateCourseGrades } from "@/lib/grades";
 
 interface CourseDetailModalProps {
   course: CourseData | null;
@@ -20,6 +21,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   // Local state for interactive simulated slider values
   const [simScores, setSimScores] = useState<Record<string, number>>({});
   const [isUpdating, setIsUpdating] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Initialize sliders with existing simulated score or default 85%
   useEffect(() => {
@@ -27,7 +29,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
       const initial: Record<string, number> = {};
       course.categories.forEach((cat: any) => {
         cat.assignments?.forEach((a: any) => {
-          if (!a.is_graded) {
+          if (!a.is_graded && !a.is_excused && !a.omit_from_final_grade && a.points_possible > 0) {
             initial[a.id] = a.simulated_score !== null && a.simulated_score !== undefined
               ? a.simulated_score
               : Math.round(a.points_possible * 0.85); // default 85%
@@ -40,47 +42,14 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
 
   if (!course) return null;
 
-  // Compute live local projected grades based on current sliders
-  const calculateLiveProjection = () => {
-    let projectedWeightedSum = 0;
-    let totalWeightSum = 0;
-
-    course.categories.forEach((cat: any) => {
-      totalWeightSum += cat.weight;
-      let catEarned = 0;
-      let catPossible = 0;
-
-      cat.assignments?.forEach((a: any) => {
-        if (a.points_possible > 0) {
-          if (a.is_graded && a.score_received !== null) {
-            catEarned += a.score_received;
-            catPossible += a.points_possible;
-          } else {
-            const simulated = simScores[a.id] !== undefined ? simScores[a.id] : a.points_possible * 0.85;
-            catEarned += simulated;
-            catPossible += a.points_possible;
-          }
-        }
-      });
-
-      if (catPossible > 0) {
-        const catPct = (catEarned / catPossible) * 100;
-        projectedWeightedSum += (catPct * cat.weight) / 100;
-      }
-    });
-
-    const projectedPct = totalWeightSum > 0 ? (projectedWeightedSum / totalWeightSum) * 100 : 0;
-    const roundedPct = Math.round(projectedPct * 10) / 10;
-
-    let letter = "U";
-    if (roundedPct >= 90) letter = "A";
-    else if (roundedPct >= 80) letter = "B";
-    else if (roundedPct >= 70) letter = "C";
-
-    return { projectedPct: roundedPct, letter };
-  };
-
-  const liveProjection = calculateLiveProjection();
+  const liveGrades = calculateCourseGrades(course.categories.map((category) => ({
+    ...category,
+    assignments: (category.assignments || []).map((assignment) => ({
+      ...assignment,
+      is_graded: Boolean(assignment.is_graded),
+      simulated_score: !assignment.is_graded && simScores[assignment.id] !== undefined ? simScores[assignment.id] : assignment.simulated_score,
+    })),
+  })), undefined, { weighted: course.apply_assignment_group_weights ?? undefined });
 
   const handleSliderChange = (assignmentId: string, value: number) => {
     setSimScores((prev) => ({ ...prev, [assignmentId]: value }));
@@ -88,23 +57,31 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
 
   const handleSliderCommit = async (assignmentId: string, value: number) => {
     setIsUpdating(true);
-    await onUpdateSimulatedScore(assignmentId, value);
-    setIsUpdating(false);
+    setSaveError(null);
+    try {
+      await onUpdateSimulatedScore(assignmentId, value);
+    } catch {
+      setSaveError("Could not save that simulated score. Please try again.");
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   const handleReset = async () => {
     setIsUpdating(true);
-    await onResetSimulations(course.id);
-    const resetValues: Record<string, number> = {};
-    course.categories.forEach((cat: any) => {
-      cat.assignments?.forEach((a: any) => {
-        if (!a.is_graded) {
-          resetValues[a.id] = Math.round(a.points_possible * 0.85);
-        }
-      });
-    });
-    setSimScores(resetValues);
-    setIsUpdating(false);
+    setSaveError(null);
+    try {
+      await onResetSimulations(course.id);
+      const resetValues: Record<string, number> = {};
+      course.categories.forEach((cat) => cat.assignments?.forEach((a) => {
+        if (!a.is_graded && !a.is_excused && !a.omit_from_final_grade && a.points_possible > 0) resetValues[a.id] = Math.round(a.points_possible * 0.85);
+      }));
+      setSimScores(resetValues);
+    } catch {
+      setSaveError("Could not reset the simulation. Please try again.");
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   return (
@@ -112,28 +89,28 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
       <div className="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="p-6 border-b border-border bg-surface-raised flex items-start justify-between">
-          <div className="flex items-start space-x-3">
+          <div className="flex min-w-0 items-start space-x-3">
             <div
               className="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-white shadow-md text-lg"
               style={{ backgroundColor: course.color }}
             >
               {course.code.split(" ")[1] || course.code.slice(0, 4)}
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold px-2 py-0.5 rounded bg-surface border border-border text-gray-200">
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center space-x-2">
+                <span className="max-w-full truncate text-xs font-bold px-2 py-0.5 rounded bg-surface border border-border text-gray-200">
                   {course.code}
                 </span>
-                <span className="text-xs text-gray-400">{course.term}</span>
+                <span className="truncate text-xs text-gray-400">{course.term}</span>
               </div>
-              <h2 className="text-lg font-extrabold text-white mt-0.5">{course.name}</h2>
+              <h2 className="break-words text-lg font-extrabold text-white mt-0.5">{course.name}</h2>
               {course.instructor && <p className="text-xs text-gray-400">Instructor: {course.instructor}</p>}
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-gray-400 hover:text-white transition-colors"
+            className="shrink-0 p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-gray-400 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -155,7 +132,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                 </span>
               </div>
               <span className="text-[11px] text-gray-500 mt-2">
-                Based on {course.grades.gradedWeightSum}% of total weight graded
+                {course.grades.gradeSource === "canvas" ? "Current grade reported by Canvas" : course.grades.gradeSource === "estimate" ? "Estimated from graded coursework" : course.grades.gradeStatus === "hidden" ? "Current grade is hidden in Canvas" : "Current grade is unavailable"}
               </span>
             </div>
 
@@ -167,15 +144,15 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                   <span>Simulated Final</span>
                 </span>
                 <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
-                  Grade: {liveProjection.letter}
+                  Grade: {liveGrades.projectedLetterGrade}
                 </span>
               </div>
               <div className="flex items-baseline space-x-2 mt-1">
-                <span className="text-3xl font-black text-emerald-300">{liveProjection.projectedPct}%</span>
+                <span className="text-3xl font-black text-emerald-300">{liveGrades.projectedGradePercent !== null ? `${liveGrades.projectedGradePercent}%` : "—"}</span>
                 <span className="text-xs text-gray-400">final projection</span>
               </div>
               <span className="text-[11px] text-emerald-400/80 mt-2">
-                {liveProjection.projectedPct >= 90 ? "✨ On track for an A!" : "Adjust sliders below to simulate target"}
+                {liveGrades.projectedGradePercent !== null && liveGrades.projectedGradePercent >= 90 ? "✨ On track for an A!" : liveGrades.projectedGradePercent !== null ? "Adjust sliders below to simulate target" : "No graded or simulated points available"}
               </span>
             </div>
 
@@ -205,6 +182,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
 
           {/* Interactive What-If Simulator Section */}
           <div className="p-5 rounded-xl bg-surface-raised/70 border border-border space-y-4">
+            {saveError && <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{saveError}</div>}
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Sliders className="w-5 h-5 text-emerald-400" />
@@ -226,13 +204,13 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
             {/* Sliders for uncompleted assignments */}
             <div className="space-y-4 pt-2">
               {course.categories.map((cat: any) => {
-                const uncompleted = cat.assignments?.filter((a: any) => !a.is_graded) || [];
+                const uncompleted = cat.assignments?.filter((a: any) => !a.is_graded && !a.is_excused && !a.omit_from_final_grade && a.points_possible > 0) || [];
                 if (uncompleted.length === 0) return null;
 
                 return (
                   <div key={cat.id} className="space-y-2">
                     <div className="text-xs font-semibold text-gray-300 flex items-center justify-between border-b border-border/50 pb-1">
-                      <span>{cat.name} ({cat.weight}% of Course)</span>
+                      <span>{course.grades.gradingMode === "weighted" ? `${cat.name} (${cat.weight}% of Course)` : cat.name}</span>
                       <span className="text-[10px] text-gray-500">{uncompleted.length} pending</span>
                     </div>
 
@@ -287,7 +265,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                   <div className="p-3 bg-surface flex items-center justify-between border-b border-border">
                     <span className="text-xs font-bold text-white">{cat.name}</span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded bg-surface-raised border border-border text-emerald-400">
-                      {cat.weight}% of Grade
+                      {course.grades.gradingMode === "weighted" ? `${cat.weight}% of Grade` : "Points-based"}
                     </span>
                   </div>
 

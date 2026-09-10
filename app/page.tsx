@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
+import { APIRequestError, requestJSON } from "@/lib/client-api";
+import { DashboardSidebar } from "@/components/DashboardSidebar";
 import { Navbar } from "@/components/Navbar";
 import { MetricCards } from "@/components/MetricCards";
 import { CrunchWeekHeatmap } from "@/components/CrunchWeekHeatmap";
@@ -21,12 +24,12 @@ export default function Dashboard() {
   const [courses, setCourses] = useState<CourseData[]>([]);
   const [overall, setOverall] = useState<{
     averageGradePercent: number | null;
-    estimatedGPA: number;
+    estimatedGPA: number | null;
     totalCourses: number;
   }>({
-    averageGradePercent: 93.8,
-    estimatedGPA: 4.0,
-    totalCourses: 4,
+    averageGradePercent: null,
+    estimatedGPA: null,
+    totalCourses: 0,
   });
   const [tasks, setTasks] = useState<StudyTask[]>([]);
   const [settings, setSettings] = useState<{
@@ -51,92 +54,73 @@ export default function Dashboard() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load data on startup
-  useEffect(() => {
-    fetchDashboardData();
+  const [dashboardReady, setDashboardReady] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [isStudyBuddyOpen, setIsStudyBuddyOpen] = useState(false);
+  const focusStarting = useRef(false);
+
+  const reportError = useCallback((error: unknown) => {
+    setNotice(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+    setNeedsSignIn(error instanceof APIRequestError && error.status === 401);
   }, []);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setIsLoading(true);
     try {
-      // Fetch settings
-      const settingsRes = await fetch("/api/settings");
-      const settingsData = await settingsRes.json();
+      const [settingsData, coursesData] = await Promise.all([
+        requestJSON<typeof settings>("/api/settings"),
+        requestJSON<{ courses: CourseData[]; overall: typeof overall }>("/api/courses"),
+      ]);
+      // The local courses endpoint creates demo tasks on first use.
+      const tasksData = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks");
       setSettings(settingsData);
+      setCourses(coursesData.courses);
+      setOverall(coursesData.overall);
+      setTasks(tasksData.tasks);
+      setDashboardReady(true);
+      setNotice(""); setNeedsSignIn(false);
+    } catch (error) { reportError(error); }
+    finally { setIsLoading(false); }
+  }, [reportError]);
 
-      // Fetch courses & grades
-      const coursesRes = await fetch("/api/courses");
-      const coursesData = await coursesRes.json();
-      if (coursesData.courses) {
-        setCourses(coursesData.courses);
-        setOverall(coursesData.overall);
-      }
+  useEffect(() => { void fetchDashboardData(); }, [fetchDashboardData]);
 
-      // Fetch tasks
-      const tasksRes = await fetch("/api/tasks");
-      const tasksData = await tasksRes.json();
-      if (tasksData.tasks) {
-        setTasks(tasksData.tasks);
-      }
-    } catch (err) {
-      console.error("Failed to load dashboard data", err);
-    }
-    setIsLoading(false);
-  };
-
-  // Lightweight task-only refresh (used by scheduler generate/redistribute)
   const fetchTasks = async () => {
     try {
-      const tasksRes = await fetch("/api/tasks");
-      const tasksData = await tasksRes.json();
-      if (tasksData.tasks) setTasks(tasksData.tasks);
-    } catch (err) {
-      console.error("Failed to refresh tasks", err);
-    }
+      const data = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks");
+      setTasks(data.tasks);
+    } catch (error) { reportError(error); }
   };
 
-  // Toggle between Demo Mode and Live Canvas Mode
   const handleToggleMode = async (newMode: "demo" | "live") => {
     try {
-      await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ app_mode: newMode }),
-      });
+      await requestJSON("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app_mode: newMode }) });
       await fetchDashboardData();
-    } catch (err) {
-      console.error("Failed to toggle mode", err);
-    }
+    } catch (error) { reportError(error); }
   };
 
-  // Sync from Canvas
   const handleSyncCanvas = async (selectedCourseIds?: number[]) => {
-    setIsSyncing(true);
+    setIsSyncing(true); setNotice("");
     try {
-      const res = await fetch("/api/canvas/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedCourseIds, force: true }),
+      const result = await requestJSON<{ errors?: string[]; cached?: boolean }>("/api/canvas/sync", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selectedCourseIds }),
       });
-      const data = await res.json();
-      if (data.success) {
-        await fetchDashboardData();
-      }
-    } catch (err) {
-      console.error("Canvas sync failed", err);
-    }
-    setIsSyncing(false);
+      await fetchDashboardData();
+      if (result.errors?.length) setNotice(`Some Canvas resources could not sync: ${result.errors.join("; ")}`);
+      else if (result.cached) setNotice("Your Canvas data was synced recently. Please try again after the sync window.");
+    } catch (error) { reportError(error); throw error; }
+    finally { setIsSyncing(false); }
   };
 
   // Test Canvas Connection
   const handleTestConnection = async (token: string, domain: string) => {
     try {
-      const res = await fetch("/api/canvas/test", {
+      return await requestJSON<{ success: boolean; user?: any; error?: string }>("/api/canvas/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, domain }),
       });
-      return await res.json();
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to test connection" };
     }
@@ -144,7 +128,7 @@ export default function Dashboard() {
 
   // Save Token
   const handleSaveToken = async (token: string, domain: string) => {
-    await fetch("/api/settings", {
+    await requestJSON("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ canvas_token: token, canvas_domain: domain }),
@@ -157,63 +141,39 @@ export default function Dashboard() {
     }));
   };
 
-  // Task Completion Toggle
   const handleToggleTask = async (taskId: string, currentStatus: boolean) => {
-    const newStatus = !currentStatus;
-    setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, is_completed: newStatus ? 1 : 0 } : t))
-    );
-    await fetch("/api/tasks", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: taskId, is_completed: newStatus }),
-    });
+    try {
+      await requestJSON("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: taskId, is_completed: !currentStatus }) });
+      setTasks((previous) => previous.map((task) => task.id === taskId ? { ...task, is_completed: currentStatus ? 0 : 1 } : task));
+    } catch (error) { reportError(error); throw error; }
   };
 
-  // Add Task
+  const createTask = async (title: string, courseId: string, minutes: number): Promise<StudyTask> => {
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const data = await requestJSON<{ id: string }>("/api/tasks", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ course_id: courseId, title, planned_minutes: minutes, scheduled_date: date }),
+    });
+    const course = courses.find((item) => item.id === courseId);
+    const task: StudyTask = { id: data.id, course_id: courseId, course_code: course?.code, course_color: course?.color, title, scheduled_date: date, planned_minutes: minutes, actual_minutes: 0, is_completed: 0, task_type: "study" };
+    setTasks((previous) => [task, ...previous]);
+    return task;
+  };
+
   const handleAddTask = async (title: string, courseId: string, minutes: number) => {
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        course_id: courseId,
-        title,
-        planned_minutes: minutes,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      const course = courses.find((c) => c.id === courseId);
-      const newTask: StudyTask = {
-        id: data.id,
-        course_id: courseId,
-        course_code: course?.code,
-        course_color: course?.color,
-        title,
-        scheduled_date: new Date().toISOString().split("T")[0],
-        planned_minutes: minutes,
-        actual_minutes: 0,
-        is_completed: 0,
-        task_type: "study",
-      };
-      setTasks((prev) => [newTask, ...prev]);
-    }
+    try { await createTask(title, courseId, minutes); }
+    catch (error) { reportError(error); throw error; }
   };
 
-  // Launch focus session from Next Best Action
-  const handleStartFocusFromAction = (title: string, courseCode: string, courseId: string, minutes: number) => {
-    const task: StudyTask = {
-      id: `task-focus-${Math.random().toString(36).substring(2, 7)}`,
-      course_id: courseId,
-      course_code: courseCode,
-      title: `Work on: ${title}`,
-      scheduled_date: new Date().toISOString().split("T")[0],
-      planned_minutes: minutes,
-      actual_minutes: 0,
-      is_completed: 0,
-      task_type: "study",
-    };
-    setActiveFocusTask(task);
+  const handleStartFocusFromAction = async (title: string, _courseCode: string, courseId: string, minutes: number) => {
+    if (focusStarting.current) return;
+    focusStarting.current = true;
+    try {
+      const existing = tasks.find((task) => task.course_id === courseId && task.title === `Work on: ${title}` && !task.is_completed);
+      setActiveFocusTask(existing || await createTask(`Work on: ${title}`, courseId, minutes));
+    } catch (error) { reportError(error); }
+    finally { focusStarting.current = false; }
   };
 
   // Update What-If Simulated Score
@@ -296,14 +256,24 @@ export default function Dashboard() {
         hasToken={settings.has_token}
         universityName={currentUniversity}
         onToggleMode={handleToggleMode}
-        onSyncCanvas={() => handleSyncCanvas()}
+        onSyncCanvas={async () => { try { await handleSyncCanvas(); } catch { /* The dashboard displays the error. */ } }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenOnboarding={() => setIsOnboardingOpen(true)}
         isSyncing={isSyncing}
       />
 
+      <DashboardSidebar />
+
       {/* Main Executive Command Center */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main id="dashboard-main" tabIndex={-1} aria-busy={isLoading} className="dashboard-main flex-1 px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">Your academic workspace</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Make room for focused study.</h1><p className="mt-2 text-sm text-gray-400">Plan your time, watch your deadlines, and learn from your course material.</p></div>
+          <button onClick={() => setIsOnboardingOpen(true)} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300">{settings.has_token ? "Manage Canvas connection" : "Connect your courses"}</button>
+        </div>
+        {notice && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"><p>{notice}</p><div className="mt-3 flex gap-4">{needsSignIn && <Link href="/sign-in" className="font-semibold underline">Sign in</Link>}<button disabled={isLoading} onClick={() => void fetchDashboardData()} className="font-semibold underline disabled:opacity-50">Retry loading dashboard</button><button onClick={() => setNotice("")} className="text-amber-200">Dismiss</button></div></div>}
+        {isLoading && <p role="status" className="text-sm text-gray-400">Loading your academic workspace…</p>}
+        {dashboardReady && <>
+        <section id="overview" className="dashboard-section" tabIndex={-1} aria-label="Study overview">
         {/* Top Priority Row: Next Best Action & Core Study Metrics */}
         <MetricCards
           courses={courses}
@@ -315,14 +285,17 @@ export default function Dashboard() {
           onStartFocus={handleStartFocusFromAction}
         />
 
+        </section>
+
         {/* 16-Week Semester Workload & Crunch Week Heatmap */}
-        <CrunchWeekHeatmap courses={courses} />
+        <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} /></section>
 
         {/* 2-Column Command Center Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
           {/* Left 2 Columns: Study Tasks & Course Cards Grid */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className="xl:col-span-2 space-y-8">
             {/* Today's Tasks */}
+            <section id="tasks" className="dashboard-section" tabIndex={-1} aria-label="Today’s study plan">
             <TodayTasks
               tasks={todayTasks}
               onToggleTask={handleToggleTask}
@@ -333,8 +306,10 @@ export default function Dashboard() {
               onRefreshTasks={fetchTasks}
             />
 
+            </section>
+
             {/* Course Cards Grid */}
-            <div className="space-y-4">
+            <section id="courses" className="dashboard-section space-y-4" tabIndex={-1} aria-label="Enrolled courses">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   <LayoutGrid className="w-5 h-5 text-emerald-400" />
@@ -345,6 +320,7 @@ export default function Dashboard() {
                 <span className="text-xs text-gray-400">Click any card to launch What-If Simulator</span>
               </div>
 
+              {courses.length === 0 && <div className="rounded-xl border border-dashed border-border p-6 text-sm text-gray-400"><p>Your courses will appear here after you connect Canvas.</p><button onClick={() => setIsOnboardingOpen(true)} className="mt-3 font-semibold text-emerald-300">Connect Canvas</button></div>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {courses.map((course) => (
                   <CourseCard
@@ -354,18 +330,26 @@ export default function Dashboard() {
                   />
                 ))}
               </div>
-            </div>
+            </section>
           </div>
 
           {/* Right Column: Canvas Announcements & Upcoming Timeline */}
-          <div className="lg:col-span-1 space-y-8">
+          <div className="xl:col-span-1 space-y-8">
             {/* Canvas Live Announcements & Feedback Feed */}
-            <AnnouncementsFeed />
+            <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed /></section>
 
             {/* Upcoming Deadlines Timeline */}
-            <UpcomingTimeline assignments={allUpcoming} />
+            <section id="deadlines" className="dashboard-section" tabIndex={-1} aria-label="Upcoming deadlines"><UpcomingTimeline assignments={allUpcoming} /></section>
           </div>
         </div>
+        <section id="study-tools" className="dashboard-section rounded-2xl border border-border bg-surface p-6" tabIndex={-1} aria-labelledby="study-tools-title">
+          <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Build your study routine</p><h2 id="study-tools-title" className="mt-2 text-xl font-bold">Study tools</h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-border bg-surface-raised p-5"><Clock className="h-5 w-5 text-blue-300" /><h3 className="mt-3 font-semibold">A plan that fits your week</h3><p className="mt-2 text-sm text-gray-400">Set a daily time budget and spread upcoming assignments into manageable study sessions.</p><button onClick={() => setIsSchedulerOpen(true)} className="mt-4 rounded-lg bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200">Open weekly planner</button></div>
+            <div className="rounded-xl border border-border bg-surface-raised p-5"><Sparkles className="h-5 w-5 text-violet-300" /><h3 className="mt-3 font-semibold">Learn from your own material</h3><p className="mt-2 text-sm text-gray-400">Upload notes, ask questions with citations, and test your understanding with practice quizzes.</p><button onClick={() => setIsStudyBuddyOpen(true)} className="mt-4 rounded-lg bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-200">Open Study Buddy</button></div>
+          </div>
+        </section>
+        </>}
       </main>
 
       {/* Modals */}
@@ -397,14 +381,16 @@ export default function Dashboard() {
       />
 
       <PomodoroModal
+        key={activeFocusTask?.id || "closed"}
         task={activeFocusTask}
         onClose={() => setActiveFocusTask(null)}
         onLogTime={async (taskId, actualMinutes) => {
-          await fetch("/api/tasks", {
+          await requestJSON("/api/tasks", {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: taskId, actual_minutes: actualMinutes }),
           });
+          await fetchTasks();
         }}
         onMarkComplete={async (taskId) => {
           await handleToggleTask(taskId, false);
@@ -413,11 +399,11 @@ export default function Dashboard() {
 
       <StudySchedulerPanel
         isOpen={isSchedulerOpen}
-        onClose={() => setIsSchedulerOpen(false)}
+        onClose={() => { setIsSchedulerOpen(false); void fetchTasks(); }}
         courses={courses.map((c) => ({ id: c.id, code: c.code, color: c.color }))}
         onSettingsSaved={() => {}}
       />
-      <StudyBuddyPanel courses={courses} activeCourseId={selectedCourse?.id} />
+      <StudyBuddyPanel open={isStudyBuddyOpen} onOpenChange={setIsStudyBuddyOpen} courses={courses} activeCourseId={selectedCourse?.id} />
     </div>
   );
 }

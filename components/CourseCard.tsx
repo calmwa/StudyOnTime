@@ -12,11 +12,24 @@ export interface CourseData {
   term: string;
   color: string;
   target_grade: number;
+  apply_assignment_group_weights?: boolean | null;
+  canvas_grade_status?: string | null;
+  canvas_current_grade?: string | null;
   grades: CourseGradeResult;
   categories: {
     id: string;
     name: string;
     weight: number;
+    assignments?: {
+      id: string;
+      name: string;
+      points_possible: number;
+      score_received: number | null;
+      simulated_score?: number | null;
+      is_graded: boolean | number;
+      is_excused?: boolean;
+      omit_from_final_grade?: boolean;
+    }[];
   }[];
   upcomingAssignments: {
     id: string;
@@ -76,11 +89,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
 
       {/* Header: Course Code & Instructor */}
       <div>
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center space-x-2">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center space-x-2">
               <span
-                className="text-xs font-bold px-2 py-0.5 rounded border"
+                className="max-w-full truncate text-xs font-bold px-2 py-0.5 rounded border"
                 style={{
                   color: course.color,
                   borderColor: `${course.color}33`,
@@ -89,7 +102,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
               >
                 {course.code}
               </span>
-              <span className="text-[11px] text-gray-400">{course.term}</span>
+              <span className="truncate text-[11px] text-gray-400">{course.term}</span>
             </div>
             <h3 className="text-sm font-bold text-white mt-1.5 line-clamp-1 group-hover:text-emerald-300 transition-colors">
               {course.name}
@@ -103,7 +116,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
           </div>
 
           {/* Current Grade Badge */}
-          <div className="text-right">
+          <div className="shrink-0 text-right">
             <div className="flex items-baseline space-x-1 justify-end">
               <span className="text-2xl font-black text-white">
                 {gradePct !== null ? `${gradePct}%` : "—"}
@@ -112,7 +125,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
                 {letter}
               </span>
             </div>
-            <span className="text-[10px] text-gray-400">Target: {course.target_grade}% (A)</span>
+            <span className="block text-[10px] text-gray-400">
+              {grades.gradeSource === "canvas" ? "Current Canvas grade" : grades.gradeSource === "estimate" ? "Estimated from graded work" : grades.gradeStatus === "hidden" ? "Grade hidden in Canvas" : "Grade unavailable"}
+            </span>
           </div>
         </div>
 
@@ -120,10 +135,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
         <div className="mt-4">
           <div className="flex items-center justify-between text-[11px] text-gray-400 mb-1.5">
             <span>Grading Breakdown</span>
-            <span>{grades.gradedWeightSum}% graded</span>
+            <span>{grades.currentGradePercent !== null ? `${Math.round(grades.gradedWeightSum * 10) / 10}% graded` : "No graded result"}</span>
           </div>
           <div className="w-full bg-surface-raised h-2 rounded-full overflow-hidden flex border border-border/50">
-            {course.categories.map((cat, idx) => {
+            {grades.gradingMode === "weighted" && course.categories.map((cat, idx) => {
               const bgColors = ["#10B981", "#8B5CF6", "#3B82F6", "#F59E0B", "#EC4899"];
               const color = bgColors[idx % bgColors.length];
               return (
@@ -139,7 +154,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
           <div className="flex flex-wrap gap-1.5 mt-2">
             {course.categories.map((cat) => (
               <span key={cat.id} className="text-[10px] text-gray-400 bg-surface-raised px-1.5 py-0.5 rounded border border-border/60">
-                {cat.name} ({cat.weight}%)
+                {grades.gradingMode === "weighted" ? `${cat.name} (${cat.weight}%)` : cat.name}
               </span>
             ))}
           </div>

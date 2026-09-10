@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { CanvasApiError, CanvasConfigurationError, fetchCanvasCourses } from "@/lib/canvas";
 import { getDb, ensureTenantUser } from "@/lib/db";
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ courses });
   } catch (err: unknown) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     const message = err instanceof Error ? err.message : "Unable to load Canvas courses";
     const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;

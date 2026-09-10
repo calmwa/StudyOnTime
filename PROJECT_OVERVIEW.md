@@ -1,3 +1,5 @@
+Current infrastructure (2026-09-09): Next.js 16.3/React 18, Clerk 7.9 authentication, Aiven MySQL through Prisma 6.19.3 and the Node MariaDB driver, and private R2/S3 document storage. SQLite supports isolated local demos; AI supports Gemini/Ollama. Older SQLite descriptions below document the original prototype. Current setup and release status: [EXTERNAL_ACTIONS.md](./EXTERNAL_ACTIONS.md), [ISSUE_LOG.md](./ISSUE_LOG.md).
+
 # UNCC Academic Copilot
 ### Full-Stack AI-Powered Study & Grade Management Platform
 **Essey Beraki** · MS Computer Science (AI Track) · University of North Carolina at Charlotte · Fall 2026

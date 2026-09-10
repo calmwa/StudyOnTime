@@ -1,5 +1,7 @@
 node_modules
 .next
+.next-local-demo/
+.next-local-browser/
 academic_copilot.db
 academic_copilot.db-shm
 academic_copilot.db-wal
@@ -14,6 +16,7 @@ data/vectors
 playwright-report/
 test-results/
 .vercel/
+.local-test/
 
 # Environment files may contain credentials. Keep only the template.
 .env.*

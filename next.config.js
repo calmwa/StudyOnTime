@@ -1,7 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep isolated local demos and browser checks independent of regular dev.
+  distDir: process.env.NODE_ENV === "development" && process.env.LOCAL_DEV_MODE === "browser"
+    ? ".next-local-browser"
+    : process.env.NODE_ENV === "development" && process.env.LOCAL_DEV_MODE === "demo"
+      ? ".next-local-demo"
+      : ".next",
   serverExternalPackages: ["better-sqlite3"],
+  // The Node MySQL driver reads its CA from the runtime filesystem.
+  outputFileTracingIncludes: { "/api/**/*": ["./prisma/certs/*.pem"] },
   async headers() {
     return [{
       source: "/(.*)",

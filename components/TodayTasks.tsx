@@ -49,6 +49,9 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
   const [newTitle, setNewTitle] = useState("");
   const [selectedCourseId, setSelectedCourseId] = useState(courses[0]?.id || "");
   const [plannedMinutes, setPlannedMinutes] = useState(45);
+  const [isSaving, setIsSaving] = useState(false);
+  const [pendingTasks, setPendingTasks] = useState<Set<string>>(new Set());
+  const effectiveCourseId = courses.some(course => course.id === selectedCourseId) ? selectedCourseId : courses[0]?.id || "";
   const [isAdding, setIsAdding] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRedistributing, setIsRedistributing] = useState(false);
@@ -56,10 +59,21 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !selectedCourseId) return;
-    await onAddTask(newTitle.trim(), selectedCourseId, plannedMinutes);
-    setNewTitle("");
-    setIsAdding(false);
+    if (isSaving || !newTitle.trim() || !effectiveCourseId) return;
+    setIsSaving(true); setGenFeedback(null);
+    try {
+      await onAddTask(newTitle.trim(), effectiveCourseId, plannedMinutes);
+      setNewTitle(""); setIsAdding(false);
+    } catch (error) { setGenFeedback(error instanceof Error ? error.message : "Unable to save task. Try again."); }
+    finally { setIsSaving(false); }
+  };
+
+  const toggleTask = async (id: string, completed: boolean) => {
+    if (pendingTasks.has(id)) return;
+    setPendingTasks(previous => new Set(previous).add(id));
+    try { await onToggleTask(id, completed); }
+    catch (error) { setGenFeedback(error instanceof Error ? error.message : "Unable to update task."); }
+    finally { setPendingTasks(previous => { const next = new Set(previous); next.delete(id); return next; }); }
   };
 
   const handleAutoGenerate = async () => {
@@ -72,13 +86,14 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
         body: JSON.stringify({ max_hours_per_day: 4, plan_days: 14 }),
       });
       const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Unable to update your study plan");
       if (data.success) {
         setGenFeedback(`✨ Generated ${data.generated} sessions across 14 days`);
         await onRefreshTasks?.();
         setTimeout(() => setGenFeedback(null), 4000);
       }
     } catch (err) {
-      console.error("Generation failed", err);
+      setGenFeedback(err instanceof Error ? err.message : "Generation failed. Try again.");
     }
     setIsGenerating(false);
   };
@@ -93,6 +108,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
         body: JSON.stringify({ max_hours_per_day: 4, plan_days: 14 }),
       });
       const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Unable to update your study plan");
       if (data.success) {
         if (data.redistributed > 0) {
           setGenFeedback(`↗ Rescheduled ${data.redistributed} missed session${data.redistributed !== 1 ? "s" : ""}`);
@@ -103,7 +119,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
         setTimeout(() => setGenFeedback(null), 4000);
       }
     } catch (err) {
-      console.error("Redistribute failed", err);
+      setGenFeedback(err instanceof Error ? err.message : "Rescheduling failed. Try again.");
     }
     setIsRedistributing(false);
   };
@@ -146,7 +162,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
               ) : (
                 <Sparkles className="w-3.5 h-3.5" />
               )}
-              <span className="hidden sm:inline">{isGenerating ? "Generating..." : "AI Plan"}</span>
+              <span className="hidden sm:inline">{isGenerating ? "Generating..." : "Auto Plan"}</span>
             </button>
 
             {/* Redistribute Missed button */}
@@ -193,7 +209,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
 
         {/* Feedback banner */}
         {genFeedback && (
-          <div className="mb-3 px-3 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/20 text-[11px] text-violet-300 font-medium">
+          <div role="status" className="mb-3 px-3 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/20 text-[11px] text-violet-300 font-medium">
             {genFeedback}
           </div>
         )}
@@ -205,6 +221,9 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
           <form onSubmit={handleCreate} className="p-3 bg-surface-raised rounded-lg border border-border space-y-3">
             <input
               type="text"
+              aria-label="Task title"
+              maxLength={500}
+              required
               placeholder="e.g. Review Bellman-Ford proofs for Exam 2"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
@@ -213,7 +232,8 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
             />
             <div className="flex items-center justify-between gap-2">
               <select
-                value={selectedCourseId}
+                aria-label="Course"
+                value={effectiveCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 className="px-2.5 py-1.5 bg-background border border-border rounded-md text-xs text-gray-200 focus:outline-none"
               >
@@ -228,6 +248,9 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
                 <span>Time:</span>
                 <input
                   type="number"
+                  aria-label="Planned minutes"
+                  max="1440"
+                  required
                   min="15"
                   step="15"
                   value={plannedMinutes}
@@ -247,6 +270,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
                 </button>
                 <button
                   type="submit"
+                  disabled={isSaving || !effectiveCourseId}
                   className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold"
                 >
                   Save
@@ -288,7 +312,9 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
               >
                 <div className="flex items-center space-x-3 flex-1 min-w-0">
                   <button
-                    onClick={() => onToggleTask(task.id, isDone)}
+                    onClick={() => void toggleTask(task.id, isDone)}
+                    disabled={pendingTasks.has(task.id)}
+                    aria-label={`Mark ${task.title} ${isDone ? "incomplete" : "complete"}`}
                     className="flex-shrink-0 text-gray-400 hover:text-emerald-400 transition-colors"
                   >
                     {isDone ? (

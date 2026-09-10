@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ tasks });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -32,41 +33,29 @@ export async function GET(request: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const { id, is_completed, actual_minutes } = await req.json();
     const userId = requireTenantUserId(req);
+    const { id, is_completed, actual_minutes } = await req.json();
+    if (typeof id !== "string" || !id) return NextResponse.json({ error: "Task ID is required" }, { status: 400 });
+    if (is_completed === undefined && actual_minutes === undefined) return NextResponse.json({ error: "Provide completion status or logged minutes" }, { status: 400 });
+    if (is_completed !== undefined && typeof is_completed !== "boolean") return NextResponse.json({ error: "is_completed must be a boolean" }, { status: 400 });
+    const minutes = actual_minutes === undefined ? undefined : Number(actual_minutes);
+    if (minutes !== undefined && (!Number.isFinite(minutes) || minutes < 0 || minutes > 1440)) return NextResponse.json({ error: "actual_minutes must be between 0 and 1440" }, { status: 400 });
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
-      if (!id) return NextResponse.json({ error: "Task ID is required" }, { status: 400 });
-      const data: { isCompleted?: boolean; actualMinutes?: number } = {};
-      if (is_completed !== undefined) data.isCompleted = Boolean(is_completed);
-      if (actual_minutes !== undefined) { const minutes = Number(actual_minutes); if (!Number.isFinite(minutes) || minutes < 0 || minutes > 24 * 60) return NextResponse.json({ error: "actual_minutes must be between 0 and 1440" }, { status: 400 }); data.actualMinutes = Math.round(minutes); }
-      await prisma.studyTask.updateMany({ where: { id, userId }, data });
-      return NextResponse.json({ success: true });
+      const result = await prisma.studyTask.updateMany({ where: { id, userId }, data: {
+        ...(is_completed === undefined ? {} : { isCompleted: is_completed }),
+        ...(minutes === undefined ? {} : { actualMinutes: Math.round(minutes) }),
+      } });
+      if (!result.count) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    } else {
+      ensureTenantUser(userId);
+      const db = getDb();
+      const result = db.prepare("UPDATE study_tasks SET is_completed = COALESCE(?, is_completed), actual_minutes = COALESCE(?, actual_minutes) WHERE id = ? AND user_id = ?").run(is_completed === undefined ? null : Number(is_completed), minutes === undefined ? null : Math.round(minutes), id, userId);
+      if (!result.changes) return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
-    const db = getDb();
-    ensureTenantUser(userId);
-
-    if (!id) {
-      return NextResponse.json({ error: "Task ID is required" }, { status: 400 });
-    }
-
-    if (is_completed !== undefined) {
-      db.prepare("UPDATE study_tasks SET is_completed = ? WHERE id = ? AND user_id = ?").run(is_completed ? 1 : 0, id, userId);
-    }
-
-    if (actual_minutes !== undefined) {
-      const minutes = Number(actual_minutes);
-      if (!Number.isFinite(minutes) || minutes < 0 || minutes > 24 * 60) {
-        return NextResponse.json({ error: "actual_minutes must be between 0 and 1440" }, { status: 400 });
-      }
-      db.prepare("UPDATE study_tasks SET actual_minutes = ? WHERE id = ? AND user_id = ?").run(Math.round(minutes), id, userId);
-    }
-
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    const authResponse = authErrorResponse(err);
-    if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (error) {
+    return authErrorResponse(error) || databaseErrorResponse(error) || NextResponse.json({ error: error instanceof Error ? error.message : "Unable to update task" }, { status: 500 });
   }
 }
 
@@ -111,7 +100,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true, id });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

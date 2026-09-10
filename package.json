@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "dev:local": "node scripts/local-dev.cjs",
+    "build": "node scripts/check-hosted-build.cjs && prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
@@ -15,25 +16,33 @@
     "test:integration": "tsx --test tests/integration/*.test.ts",
     "check:deployment": "node scripts/check-deployment.cjs",
     "db:deploy": "prisma migrate deploy",
-    "test:browser": "tsx scripts/browser-smoke.ts"
+    "test:browser": "tsx scripts/browser-smoke.ts",
+    "test:browser:local": "playwright test --config=playwright.local.config.ts",
+    "check:database": "node scripts/check-database.cjs",
+    "db:deploy:docker": "node scripts/db-migrate.cjs",
+    "check:clerk": "node scripts/check-clerk.cjs",
+    "check:clerk:browser": "node scripts/check-clerk-browser.cjs",
+    "check:services": "tsx scripts/check-services.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",
     "@aws-sdk/s3-request-presigner": "^3.1127.0",
-    "@clerk/nextjs": "^7.9.0",
-    "@prisma/client": "^6.12.0",
+    "@clerk/nextjs": "7.9.1",
+    "@prisma/adapter-mariadb": "6.19.3",
+    "@prisma/client": "6.19.3",
     "better-sqlite3": "^11.8.1",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "lucide-react": "^0.474.0",
-    "mammoth": "^1.9.0",
+    "mammoth": "1.12.2",
+    "mariadb": "3.5.4",
     "next": "^16.3.4",
     "pdf-parse": "^1.1.1",
-    "prisma": "^6.12.0",
+    "prisma": "6.19.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.15.1",
-    "sharp": "^0.35.0",
+    "sharp": "0.35.4",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
@@ -51,6 +60,14 @@
     "typescript": "^5.7.3"
   },
   "engines": {
-    "node": "22.x"
+    "node": ">=22.13.0 <23"
+  },
+  "overrides": {
+    "@prisma/adapter-mariadb": {
+      "mariadb": "$mariadb"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0"
+    }
   }
 }

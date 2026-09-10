@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { GraduationCap, RefreshCw, Settings, Sparkles, ShieldCheck, School } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { GraduationCap, RefreshCw, Settings, ShieldCheck, School } from "lucide-react";
 
 interface NavbarProps {
   appMode: "demo" | "live";
@@ -15,113 +16,127 @@ interface NavbarProps {
   isSyncing: boolean;
 }
 
+function AccountControls() {
+  return (
+    <>
+      <Show when="signed-out">
+        <SignInButton mode="redirect">
+          <button type="button" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20">
+            Sign in
+          </button>
+        </SignInButton>
+      </Show>
+      <Show when="signed-in"><UserButton /></Show>
+    </>
+  );
+}
+
 export const Navbar: React.FC<NavbarProps> = ({
   appMode,
   lastSyncedAt,
   hasToken,
-  universityName = "UNC Charlotte",
+  universityName = "Your university",
   onToggleMode,
   onSyncCanvas,
   onOpenSettings,
   onOpenOnboarding,
   isSyncing,
 }) => {
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const updateHeight = () => {
+      document.documentElement.style.setProperty("--app-header-height", `${header.getBoundingClientRect().height}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--app-header-height");
+    };
+  }, []);
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Left: Branding & University Badge */}
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-emerald-400 flex items-center justify-center shadow-glow-green">
-            <GraduationCap className="w-6 h-6 text-black font-bold" />
+    <header ref={headerRef} data-app-header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-emerald-600 to-emerald-400 shadow-glow-green">
+            <GraduationCap className="h-6 w-6 text-black" aria-hidden="true" />
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-lg tracking-tight text-white">Academic Copilot</span>
-              <button
-                onClick={onOpenOnboarding}
-                className="flex items-center space-x-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors"
-                title="Click to change university or reconnect Canvas"
-              >
-                <School className="w-2.5 h-2.5" />
-                <span>{universityName}</span>
-              </button>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20 flex items-center space-x-1">
-                <Sparkles className="w-2.5 h-2.5 text-purple-400" />
-                <span>PRO</span>
-              </span>
-            </div>
-            <p className="text-xs text-gray-400">Next-Gen LMS & AI Study Command Center</p>
+          <div className="min-w-0">
+            <span className="block text-base font-bold tracking-tight text-white sm:text-lg">Academic Copilot</span>
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="mt-0.5 flex max-w-[220px] items-center gap-1.5 text-xs text-gray-400 transition-colors hover:text-emerald-300"
+              title="Change university or reconnect Canvas"
+            >
+              <School className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{universityName}</span>
+            </button>
           </div>
         </div>
 
-        {/* Right: Controls, Mode switch, Canvas Sync, Settings */}
-        <div className="flex items-center space-x-3">
-          {/* Quick Connect University Wizard Button */}
-          {!hasToken && (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end sm:gap-3">
+          <div role="group" aria-label="Data mode" className="flex items-center rounded-lg border border-border bg-surface-raised p-1">
             <button
-              onClick={onOpenOnboarding}
-              className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-xs font-bold text-white shadow-md shadow-emerald-950 transition-all"
-            >
-              <School className="w-3.5 h-3.5" />
-              <span>Connect School</span>
-            </button>
-          )}
-
-          {/* Mode switch */}
-          <div className="flex items-center bg-surface-raised p-1 rounded-lg border border-border">
-            <button
+              type="button"
+              aria-pressed={appMode === "demo"}
               onClick={() => onToggleMode("demo")}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                appMode === "demo"
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm"
-                  : "text-gray-400 hover:text-gray-200"
-              }`}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${appMode === "demo" ? "bg-emerald-500/20 text-emerald-300" : "text-gray-400 hover:text-gray-200"}`}
             >
               Demo Mode
             </button>
             <button
-              onClick={() => {
-                if (!hasToken) {
-                  onOpenOnboarding();
-                } else {
-                  onToggleMode("live");
-                }
-              }}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all flex items-center space-x-1 ${
-                appMode === "live"
-                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/30 shadow-sm"
-                  : "text-gray-400 hover:text-gray-200"
-              }`}
+              type="button"
+              aria-pressed={appMode === "live"}
+              onClick={() => hasToken ? onToggleMode("live") : onOpenOnboarding()}
+              className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${appMode === "live" ? "bg-blue-500/20 text-blue-300" : "text-gray-400 hover:text-gray-200"}`}
             >
-              <span>Live Canvas</span>
-              {hasToken && <ShieldCheck className="w-3 h-3 text-blue-400" />}
+              Live Canvas
+              {hasToken && <ShieldCheck className="h-3 w-3 text-blue-400" aria-hidden="true" />}
             </button>
           </div>
 
-          {/* Sync Button */}
-          {appMode === "live" && (
+          {!hasToken && (
             <button
-              onClick={onSyncCanvas}
-              disabled={isSyncing}
-              className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-hover border border-border text-xs font-medium text-gray-200 transition-colors disabled:opacity-50"
-              title={lastSyncedAt ? `Last synced: ${new Date(lastSyncedAt).toLocaleTimeString()}` : "Sync with University Canvas"}
+              type="button"
+              onClick={onOpenOnboarding}
+              className="hidden items-center gap-1.5 rounded-lg bg-emerald-600/90 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 md:flex"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-blue-400 ${isSyncing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{isSyncing ? "Syncing..." : "Sync Canvas"}</span>
+              <School className="h-3.5 w-3.5" aria-hidden="true" />
+              Connect school
             </button>
           )}
 
-          {/* Settings Button */}
+          {appMode === "live" && (
+            <button
+              type="button"
+              onClick={onSyncCanvas}
+              disabled={isSyncing}
+              aria-label={isSyncing ? "Syncing Canvas" : "Sync Canvas"}
+              className="flex items-center gap-2 rounded-lg border border-border bg-surface-raised p-2 text-xs font-medium text-gray-200 transition-colors hover:bg-surface-hover disabled:opacity-50 sm:px-3.5"
+              title={lastSyncedAt ? `Last synced: ${new Date(lastSyncedAt).toLocaleString()}` : "Sync with your university's Canvas"}
+            >
+              <RefreshCw className={`h-4 w-4 text-blue-400 ${isSyncing ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+              <span className="hidden sm:inline">{isSyncing ? "Syncing…" : "Sync Canvas"}</span>
+            </button>
+          )}
+
           <button
+            type="button"
             onClick={onOpenSettings}
-            className="p-2 rounded-lg bg-surface-raised hover:bg-surface-hover border border-border text-gray-300 hover:text-white transition-colors relative"
-            title="Configure Canvas API Token & Settings"
+            aria-label="Open settings"
+            className="relative ml-auto rounded-lg border border-border bg-surface-raised p-2 text-gray-300 transition-colors hover:bg-surface-hover hover:text-white sm:ml-0"
+            title="Canvas connection and settings"
           >
-            <Settings className="w-4 h-4" />
-            {!hasToken && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full animate-pulse" />
-            )}
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            {!hasToken && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />}
           </button>
+          {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? <AccountControls /> : null}
         </div>
       </div>
     </header>

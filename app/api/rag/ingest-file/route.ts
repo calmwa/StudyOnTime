@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { storeDocument } from "@/lib/storage";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "documents"); if (limited) return limited;
     const form = await request.formData();
     const courseId = String(form.get("course_id") || "");
     const file = form.get("file");
@@ -43,7 +45,8 @@ export async function POST(request: Request) {
     if (content.length < 20) return NextResponse.json({ error: "No usable text was extracted from this file" }, { status: 422 });
     const hash = createHash("sha256").update(buffer).digest("hex");
     const documentId = `doc-${createHash("sha256").update(userId + ":" + courseId + ":" + hash).digest("hex")}`;
-    db.prepare(`INSERT INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,size_bytes=excluded.size_bytes,content_type=excluded.content_type`).run(documentId, userId, courseId, file.name.slice(0, 255), hash, file.type || "application/octet-stream", buffer.length);
+    const storedPath = await storeDocument(userId, documentId, buffer, file.type || "application/octet-stream");
+    db.prepare(`INSERT INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes,stored_path) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,size_bytes=excluded.size_bytes,content_type=excluded.content_type,stored_path=excluded.stored_path`).run(documentId, userId, courseId, file.name.slice(0, 255), hash, file.type || "application/octet-stream", buffer.length, storedPath);
     const chunks = chunkText(content);
     const tx = db.transaction(() => {
       db.prepare("DELETE FROM document_chunks WHERE document_id = ? AND user_id = ?").run(documentId, userId);

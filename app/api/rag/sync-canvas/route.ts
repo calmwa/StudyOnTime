@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { storeDocument } from "@/lib/storage";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "documents"); if (limited) return limited;
     const body = await request.json().catch(() => ({}));
     const courseId = typeof body.course_id === "string" ? body.course_id : "";
     if (isMysqlConfigured()) {

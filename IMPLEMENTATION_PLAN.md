@@ -1,8 +1,26 @@
+Current release verification (2026-09-09): Aiven migrations, local Clerk sessions, private S3 API checks, shared request budgets and Canvas failure handling are implemented and tested. Deployment and genuine Canvas/AI verification require the account steps in [EXTERNAL_ACTIONS.md](./EXTERNAL_ACTIONS.md). See [ISSUE_LOG.md](./ISSUE_LOG.md) for evidence and remaining scale/data risks.
+
 # Implementation Plan: UNCC AI Academic Copilot & Grade Tracker
 
 A high-performance, 100% local academic command center and AI study copilot designed for daily personal use by a UNCC Master's (AI Track) student. Features live Canvas LMS synchronization, weighted grade tracking with "What-If" simulation, smart daily study scheduling, and an AI Study Buddy grounded in course materials.
 
 ---
+
+## Local-first release work
+
+The current implementation includes a responsive hover-to-scroll section sidebar, recoverable dashboard errors, persisted focus tasks, Clerk account controls, and an on-page Study tools launcher. SQLite now supports quizzes and original-document storage/download/deletion. `npm run dev:local` starts an isolated demo; `npm run test:browser:local` exercises real browser workflows without external services.
+
+See [local testing](./LOCAL_TESTING.md), [external service setup](./EXTERNAL_SERVICES_SETUP.md), and [release roadmap](./RELEASE_ROADMAP.md) for the next steps. Public deployment remains a later phase.
+
+## September 8 completion pass
+
+- Study Buddy now exposes practice quizzes with revealable answers and document citations.
+- Quiz output is validated, empty retrieval is rejected, and unavailable/invalid AI falls back to correctly cited source passages.
+- Uploaded-document citations open the authenticated document endpoint.
+- Background sync enqueueing requires `BACKGROUND_SYNC_ENABLED=true` and a worker secret. An external scheduler is still required; synchronous sync remains the default.
+- Hosted service connectivity and full MySQL/browser workflows still need verification in a test deployment. Embeddings and chatbot function calling remain future work.
+
+The historical local architecture below is superseded by `DEPLOYMENT_RUNBOOK.md` for hosted deployment.
 
 ## 🚦 Phase Status Overview
 

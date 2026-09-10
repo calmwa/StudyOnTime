@@ -33,6 +33,8 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
   const [sessionHistory, setSessionHistory] = useState<SessionRecord[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [sessionCount, setSessionCount] = useState(0);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [ringDone, setRingDone] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
 
@@ -114,14 +116,15 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
   };
 
   const handleFinishSession = async (markDone: boolean = false) => {
-    const minutesLogged = Math.ceil(elapsedSeconds / 60);
-    if (minutesLogged > 0) {
-      await onLogTime(task.id, (task.actual_minutes || 0) + minutesLogged);
-    }
-    if (markDone) {
-      await onMarkComplete(task.id);
-    }
-    onClose();
+    if (saving) return;
+    setSaving(true); setIsActive(false); setSaveError("");
+    try {
+      const minutesLogged = Math.ceil(elapsedSeconds / 60);
+      if (minutesLogged > 0) await onLogTime(task.id, (task.actual_minutes || 0) + minutesLogged);
+      if (markDone) await onMarkComplete(task.id);
+      onClose();
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "Unable to save your session. Please try again."); }
+    finally { setSaving(false); }
   };
 
   const mins = Math.floor(secondsRemaining / 60);
@@ -315,15 +318,18 @@ export const PomodoroModal: React.FC<PomodoroModalProps> = ({
           </div>
         )}
 
+        {saveError && <p role="alert" className="mt-3 text-xs text-amber-300">{saveError}</p>}
         {/* Finish / Complete Buttons */}
         <div className="w-full grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-border">
           <button
+            disabled={saving}
             onClick={() => handleFinishSession(false)}
             className="px-3 py-2 rounded-lg bg-surface-raised hover:bg-surface-hover border border-border text-xs text-gray-300 font-semibold"
           >
             Log & Close
           </button>
           <button
+            disabled={saving}
             onClick={() => handleFinishSession(true)}
             className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center space-x-1.5 shadow-md shadow-emerald-950"
           >

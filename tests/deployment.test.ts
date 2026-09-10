@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateDeployment } from "../scripts/check-deployment.cjs";
+
+const productionEnv = () => ({
+  DATABASE_URL: "mysql://fixture:fixture@db.example.com:3306/academic_copilot?sslaccept=strict",
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_fixture",
+  CLERK_SECRET_KEY: "sk_live_fixture",
+  AUTH_SESSION_SECRET: "fixture-session-secret-at-least-32-characters",
+  ENCRYPTION_SECRET: "fixture-encryption-secret-at-least-32-characters",
+  STORAGE_PROVIDER: "s3",
+  S3_ENDPOINT: "https://fixture.r2.cloudflarestorage.com",
+  S3_BUCKET: "fixture-private-bucket",
+  S3_ACCESS_KEY_ID: "fixture-access-key",
+  S3_SECRET_ACCESS_KEY: "fixture-storage-secret",
+  AI_PROVIDER: "gemini",
+  GEMINI_API_KEY: "fixture-gemini-key",
+});
+
+test("synchronous deployments do not require a scheduler secret", () => {
+  assert.deepEqual(validateDeployment(productionEnv()), []);
+  assert.deepEqual(validateDeployment({ ...productionEnv(), BACKGROUND_SYNC_ENABLED: "false" }), []);
+});
+
+test("background deployments require a valid worker secret and accept either supported name", () => {
+  const env = { ...productionEnv(), BACKGROUND_SYNC_ENABLED: "true" };
+  assert.match(validateDeployment(env).join(" "), /requires JOB_WORKER_SECRET or CRON_SECRET/);
+  for (const name of ["JOB_WORKER_SECRET", "CRON_SECRET"]) {
+    assert.deepEqual(validateDeployment({ ...env, [name]: "fixture-worker-secret-at-least-32-characters" }), []);
+    assert.match(validateDeployment({ ...env, [name]: "short" }).join(" "), /at least 32 characters/);
+  }
+});
+
+test("deployment checks reject unsupported AI providers and local development settings", () => {
+  assert.match(validateDeployment({ ...productionEnv(), DATABASE_URL: "mysql://fixture:fixture@db.example.com/app?sslaccept=accept_invalid_certs" }).join(" "), /verified TLS/);
+  assert.match(validateDeployment({ ...productionEnv(), AI_PROVIDER: "unsupported", OLLAMA_BASE_URL: "https://ai.example.com" }).join(" "), /AI_PROVIDER must be/);
+  assert.deepEqual(validateDeployment({ ...productionEnv(), AI_PROVIDER: "Gemini" }), []);
+  const failures = validateDeployment({ ...productionEnv(), AUTH_DEV_USER_ID: "local-user", DATABASE_URL: "mysql://fixture:fixture@127.0.0.1:3306/test", STORAGE_PROVIDER: "local" });
+  assert.ok(failures.includes("Remove AUTH_DEV_USER_ID for production"));
+  assert.ok(failures.includes("DATABASE_URL must reference hosted MySQL"));
+  assert.ok(failures.includes("STORAGE_PROVIDER must be s3"));
+});

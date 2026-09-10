@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ announcements });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -50,7 +51,7 @@ export async function PATCH(req: Request) {
     db.prepare("UPDATE announcements SET is_read = ? WHERE id = ? AND user_id = ?").run(is_read ? 1 : 0, id, userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

@@ -1,3 +1,4 @@
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser } from "@/lib/db";
@@ -8,6 +9,7 @@ export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "ai"); if (limited) return limited;
     const body = await request.json();
     const result = await generateAIResponse(body.messages as AIMessage[], body.provider);
     return NextResponse.json({ success: true, ...result }, { headers: { "Cache-Control": "no-store" } });

@@ -1,3 +1,5 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
+import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
 import { CanvasApiError, CanvasConfigurationError, syncCanvasToDatabase } from "@/lib/canvas";
 import { getDb, ensureTenantUser } from "@/lib/db";
@@ -11,6 +13,7 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const userId = requireTenantUserId(req);
     if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+    const limited = await requestBudgetResponse(userId, "canvas"); if (limited) return limited;
 
     let token = typeof body.token === "string" ? body.token.trim() : "";
     let domain = typeof body.domain === "string" ? body.domain.trim() : "";
@@ -37,6 +40,9 @@ export async function POST(req: Request) {
     domain = domain || "https://uncc.instructure.com";
 
     if (isMysqlConfigured() && body.async === true) {
+      if (process.env.BACKGROUND_SYNC_ENABLED !== "true" || !(process.env.JOB_WORKER_SECRET || process.env.CRON_SECRET)) {
+        return NextResponse.json({ error: "Background sync is not configured. Use synchronous sync." }, { status: 503 });
+      }
       const job = await enqueueCanvasSync(userId, { domain, selectedCourseIds });
       return NextResponse.json({ success: true, queued: true, job_id: job.id }, { status: 202 });
     }
@@ -51,7 +57,7 @@ export async function POST(req: Request) {
     `).run(userId);
     return NextResponse.json({ success: true, ...result });
   } catch (err: unknown) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     const message = err instanceof Error ? err.message : "Unable to sync Canvas";
     const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;

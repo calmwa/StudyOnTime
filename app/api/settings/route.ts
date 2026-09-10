@@ -1,3 +1,4 @@
+import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
       token_preview: tokenPreview,
     });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -96,7 +97,7 @@ export async function POST(req: Request) {
     if (appMode === "demo") seedDemoDocuments(userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
-    const authResponse = authErrorResponse(err);
+    const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

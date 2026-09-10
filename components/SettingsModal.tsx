@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { X, Key, Globe, CheckCircle2, AlertTriangle, RefreshCw, ExternalLink, ShieldCheck, Eye, EyeOff, School } from "lucide-react";
 import { UNIVERSITIES, searchUniversities, findUniversityByDomain } from "@/lib/universities";
+import { requestJSON } from "@/lib/client-api";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -57,32 +58,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleTest = async () => {
     setIsTesting(true);
     setTestResult(null);
-    const res = await onTestConnection(token, domain);
-    setTestResult(res);
-    setIsTesting(false);
-
-    if (res.success) {
-      // Save token
+    setAvailableCourses([]);
+    setSelectedCourseIds([]);
+    try {
+      const res = await onTestConnection(token, domain);
+      if (!res.success) { setTestResult(res); return; }
       await onSaveToken(token, domain);
-      // Fetch available courses
-      fetchCoursesForSelection();
+      await fetchCoursesForSelection();
+      setTestResult(res);
+    } catch (error) {
+      setTestResult({ success: false, error: error instanceof Error ? error.message : "Unable to save Canvas connection. Please try again." });
+    } finally {
+      setIsTesting(false);
     }
   };
 
   const fetchCoursesForSelection = async () => {
     setIsLoadingCourses(true);
     try {
-      const res = await fetch("/api/canvas/courses");
-      const data = await res.json();
-      if (data.courses) {
-        setAvailableCourses(data.courses);
-        // Default select all
-        setSelectedCourseIds(data.courses.map((c: any) => c.id));
-      }
-    } catch (e) {
-      console.error("Failed to fetch courses", e);
+      const data = await requestJSON<{ courses: any[] }>("/api/canvas/courses");
+      if (!Array.isArray(data.courses)) throw new Error("Unable to load Canvas courses. Please try again.");
+      setAvailableCourses(data.courses);
+      setSelectedCourseIds(data.courses.map((c: any) => c.id));
+    } finally {
+      setIsLoadingCourses(false);
     }
-    setIsLoadingCourses(false);
   };
 
   const toggleCourseSelection = (id: number) => {
@@ -93,9 +93,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSync = async () => {
     setIsSyncing(true);
-    await onSyncCourses(selectedCourseIds);
-    setIsSyncing(false);
-    onClose();
+    try { await onSyncCourses(selectedCourseIds); onClose(); }
+    catch (error) { setTestResult({ success: false, error: error instanceof Error ? error.message : "Canvas sync failed. Please try again." }); }
+    finally { setIsSyncing(false); }
   };
 
   return (
@@ -229,7 +229,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
 
               {testResult && (
-                <div className={`text-xs flex items-center space-x-1.5 ${testResult.success ? "text-emerald-400" : "text-rose-400"}`}>
+                <div role={testResult.success ? "status" : "alert"} className={`text-xs flex items-center space-x-1.5 ${testResult.success ? "text-emerald-400" : "text-rose-400"}`}>
                   {testResult.success ? (
                     <>
                       <CheckCircle2 className="w-4 h-4" />

@@ -3,6 +3,7 @@
 import React from "react";
 import { Flame, Play, CheckCircle2 } from "lucide-react";
 import { CourseData } from "./CourseCard";
+import { categoryPriorityWeight, isActionableAssignment } from "@/lib/assignment-eligibility";
 
 interface NextBestActionCardProps {
   courses: CourseData[];
@@ -16,6 +17,7 @@ interface PrioritizedAction {
   courseId: string;
   assignmentName: string;
   categoryWeight: number;
+  categoryWeightBasis: "group" | "points";
   daysRemaining: number;
   hoursRemaining: number;
   priorityScore: number;
@@ -27,8 +29,10 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
 
   for (const c of courses) {
     for (const cat of c.categories as any[]) {
+      const courseWithSettings = c as CourseData & { apply_assignment_group_weights?: boolean };
+      const categoryPriority = categoryPriorityWeight(cat, c.categories as any[], courseWithSettings.apply_assignment_group_weights);
       for (const a of (cat.assignments || [])) {
-        if (!a.is_graded && a.due_at) {
+        if (isActionableAssignment(a) && a.due_at) {
           const dueTime = new Date(a.due_at).getTime();
           const diffMs = dueTime - now;
           const hoursRemaining = diffMs / (1000 * 60 * 60);
@@ -36,7 +40,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
 
           if (hoursRemaining >= -12) {
             const urgencyMultiplier = daysRemaining <= 2 ? 4 : daysRemaining <= 7 ? 2 : 1;
-            const priorityScore = (cat.weight * urgencyMultiplier) / daysRemaining;
+            const priorityScore = (categoryPriority.percent * urgencyMultiplier) / daysRemaining;
 
             if (!bestAction || priorityScore > bestAction.priorityScore) {
               bestAction = {
@@ -45,7 +49,8 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
                 courseColor: c.color,
                 courseId: c.id,
                 assignmentName: a.name,
-                categoryWeight: cat.weight,
+                categoryWeight: categoryPriority.percent,
+                categoryWeightBasis: categoryPriority.basis,
                 daysRemaining: Math.ceil(daysRemaining),
                 hoursRemaining: Math.round(hoursRemaining),
                 priorityScore,
@@ -82,7 +87,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
   const isUrgent = bestAction.hoursRemaining <= 48;
 
   return (
-    <div className={`glass-panel rounded-xl p-4 border flex flex-col justify-between relative overflow-hidden transition-all h-full min-h-[140px] ${
+      <div className={`glass-panel rounded-xl p-4 border min-w-0 flex flex-col justify-between relative overflow-hidden transition-all h-full min-h-[140px] ${
       isUrgent ? "border-amber-500/50 bg-gradient-to-br from-amber-950/20 via-surface to-surface-raised shadow-lg shadow-amber-950/20" : "border-border bg-surface"
     }`}>
       {/* Background Glow */}
@@ -97,7 +102,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
           </span>
         </div>
         <span className="text-[10px] text-gray-400 bg-surface-raised px-2 py-0.5 rounded border border-border">
-          {bestAction.categoryWeight}% of Grade
+          {bestAction.categoryWeight.toFixed(1)}% {bestAction.categoryWeightBasis === "group" ? "group weight" : "of points"}
         </span>
       </div>
 
@@ -105,7 +110,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
       <div className="my-1 min-w-0">
         <div className="flex items-center space-x-1.5 mb-1">
           <span
-            className="text-[10px] font-bold px-1.5 py-0.2 rounded border"
+            className="text-[10px] font-bold px-1.5 py-0.2 rounded border max-w-[9rem] truncate inline-block align-bottom"
             style={{
               color: bestAction.courseColor,
               borderColor: `${bestAction.courseColor}33`,

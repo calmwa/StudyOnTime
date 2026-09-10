@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.next-local-demo/
+.next-local-browser/
+.local-test/
+.env*
+!.env.example
+uploads/
+data/vectors/
+.mysql-data/
+academic_copilot.db*
+*.sqlite*
+*.log
+*.tsbuildinfo
+playwright-report/
+test-results/
+.DS_Store

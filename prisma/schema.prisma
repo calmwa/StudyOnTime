@@ -24,6 +24,7 @@ model User {
   subscriptions  Subscription[]
   entitlements   Entitlement[]
   syncJobs       SyncJob[]
+  requestBudgets RequestBudget[]
 
   @@map("users")
 }
@@ -32,7 +33,7 @@ model UserSettings {
   userId               String    @id @map("user_id")
   appMode              String    @default("demo") @map("app_mode")
   canvasDomain         String    @default("https://uncc.instructure.com") @map("canvas_domain")
-  encryptedCanvasToken String?   @map("encrypted_canvas_token")
+  encryptedCanvasToken String?   @map("encrypted_canvas_token") @db.Text
   aiCreditsUsed        Int       @default(0) @map("ai_credits_used")
   schedulerPrefsJson   String?   @map("scheduler_prefs_json") @db.Text
   lastSyncedAt         DateTime? @map("last_synced_at")
@@ -46,15 +47,18 @@ model Course {
   id          String   @id
   userId      String   @map("user_id")
   canvasId    Int?     @map("canvas_id")
-  code        String
-  name        String
+  code        String   @db.Text
+  name        String   @db.Text
   instructor  String?
   term        String?
   color       String   @default("#10B981")
   targetGrade Float    @default(90) @map("target_grade")
   currentGrade Float?  @map("current_grade")
+  canvasCurrentGrade String? @map("canvas_current_grade") @db.Text
+  canvasGradeStatus String? @map("canvas_grade_status") @db.VarChar(20)
+  applyAssignmentGroupWeights Boolean? @map("apply_assignment_group_weights")
   isHidden    Boolean  @default(false) @map("is_hidden")
-  gradingScaleJson String? @map("grading_scale_json")
+  gradingScaleJson String? @map("grading_scale_json") @db.Text
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   categories  AssignmentCategory[]
   assignments Assignment[]
@@ -73,7 +77,7 @@ model AssignmentCategory {
   userId      String       @map("user_id")
   courseId    String       @map("course_id")
   canvasId    Int?         @map("canvas_id")
-  name        String
+  name        String       @db.Text
   weight      Float        @default(0)
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -89,13 +93,15 @@ model Assignment {
   courseId        String              @map("course_id")
   categoryId      String?             @map("category_id")
   canvasId        Int?                @map("canvas_id")
-  name            String
+  name            String              @db.Text
   description     String?             @db.Text
   dueAt           DateTime?           @map("due_at")
   pointsPossible  Float               @default(100) @map("points_possible")
   scoreReceived   Float?              @map("score_received")
   isSubmitted     Boolean             @default(false) @map("is_submitted")
   isGraded        Boolean             @default(false) @map("is_graded")
+  isExcused       Boolean             @default(false) @map("is_excused")
+  omitFromFinalGrade Boolean          @default(false) @map("omit_from_final_grade")
   difficultyRating Int                @default(3) @map("difficulty_rating")
   simulatedScore  Float?              @map("simulated_score")
   assignmentType  String              @default("assignment") @map("assignment_type")
@@ -114,13 +120,13 @@ model StudyTask {
   userId        String      @map("user_id")
   courseId      String      @map("course_id")
   assignmentId  String?     @map("assignment_id")
-  title         String
+  title         String      @db.Text
   scheduledDate DateTime    @map("scheduled_date") @db.Date
   plannedMinutes Int        @default(45) @map("planned_minutes")
   actualMinutes  Int        @default(0) @map("actual_minutes")
   isCompleted    Boolean     @default(false) @map("is_completed")
   taskType       String      @default("study") @map("task_type")
-  notes          String?
+  notes          String?     @db.Text
   createdAt     DateTime    @default(now()) @map("created_at")
   user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   course        Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -135,7 +141,7 @@ model Announcement {
   userId     String   @map("user_id")
   courseId   String   @map("course_id")
   canvasId   Int?     @map("canvas_id")
-  title      String
+  title      String   @db.Text
   message    String   @db.Text
   postedAt   DateTime @default(now()) @map("posted_at")
   authorName String?  @map("author_name")
@@ -153,9 +159,9 @@ model Document {
   userId         String    @map("user_id")
   courseId       String    @map("course_id")
   canvasFileId   Int?      @map("canvas_file_id")
-  fileName       String    @map("file_name")
+  fileName       String    @map("file_name") @db.Text
   fileHash       String    @map("file_hash")
-  canvasUrl      String?   @map("canvas_url")
+  canvasUrl      String?   @map("canvas_url") @db.Text
   contentType    String?   @map("content_type")
   sizeBytes      Int?      @map("size_bytes")
   storedPath     String?   @map("stored_path")
@@ -234,4 +240,15 @@ model SyncJob {
   @@index([status, availableAt])
   @@index([userId, createdAt])
   @@map("sync_jobs")
+}
+
+model RequestBudget {
+  userId       String @map("user_id")
+  scope        String
+  windowStart  BigInt @map("window_start")
+  requestCount Int    @default(0) @map("request_count")
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, scope])
+  @@map("request_budgets")
 }
