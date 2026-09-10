@@ -25,6 +25,8 @@ model User {
   entitlements   Entitlement[]
   syncJobs       SyncJob[]
   requestBudgets RequestBudget[]
+  notificationPreference NotificationPreference?
+  notifications Notification[]
 
   @@map("users")
 }
@@ -251,4 +253,41 @@ model RequestBudget {
 
   @@id([userId, scope])
   @@map("request_budgets")
+}
+
+model NotificationPreference {
+  userId String @id @map("user_id")
+  assignmentsEnabled Boolean @default(false) @map("assignments_enabled")
+  leadMinutes Int @default(120) @map("lead_minutes")
+  repeatMinutes Int @default(0) @map("repeat_minutes")
+  announcementsEnabled Boolean @default(false) @map("announcements_enabled")
+  announcementsSince DateTime? @map("announcements_since")
+  nextAnnouncementCheckAt DateTime? @map("next_announcement_check_at")
+  nextCheckAt DateTime @default(now()) @map("next_check_at")
+  leaseToken String? @map("lease_token")
+  lockedUntil DateTime? @map("locked_until")
+  lastCheckedAt DateTime? @map("last_checked_at")
+  processingError String? @map("processing_error") @db.Text
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([nextCheckAt, lockedUntil])
+  @@map("notification_preferences")
+}
+
+model Notification {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  kind String @db.VarChar(32)
+  sourceId String @map("source_id")
+  title String @db.Text
+  body String @db.Text
+  href String
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+  readAt DateTime? @map("read_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt, createdAt])
+  @@index([userId, kind, sourceId])
+  @@map("notifications")
 }

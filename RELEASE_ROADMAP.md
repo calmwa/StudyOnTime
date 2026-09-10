@@ -1,5 +1,7 @@
 Current verified changes and remaining release blockers: [ISSUE_LOG.md](./ISSUE_LOG.md). Required account setup: [EXTERNAL_ACTIONS.md](./EXTERNAL_ACTIONS.md).
 
+September 10: five real Canvas courses and grade totals verified; points-based grades, excused work, what-if failures, announcement errors and real-data layout issues fixed. The original heatmap remains; its assignment list scrolls horizontally. Details and next priorities: [LIVE_DATA_REVIEW.md](./LIVE_DATA_REVIEW.md).
+
 # Release roadmap
 
 Academic Copilot helps students turn Canvas assignments and course material into a realistic study routine. The next release should prove that daily workflow before adding more services or opening registration widely.

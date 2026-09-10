@@ -1,5 +1,7 @@
 "use client";
 
+import { courseCodeLabel, dueDateLabel } from "@/lib/course-display";
+
 import React from "react";
 import { Calendar, Clock, AlertCircle, CheckCircle, FileText, Code, GraduationCap } from "lucide-react";
 
@@ -89,14 +91,15 @@ export const UpcomingTimeline: React.FC<UpcomingTimelineProps> = ({ assignments 
                   <div className="min-w-0">
                     <div className="flex items-center space-x-1.5">
                       <span
-                        className="text-[10px] font-bold px-1.5 py-0.2 rounded border"
+                        title={item.course_code}
+                        className="min-w-0 max-w-full truncate text-[10px] font-bold px-1.5 py-0.2 rounded border"
                         style={{
                           color: item.course_color,
                           borderColor: `${item.course_color}33`,
                           backgroundColor: `${item.course_color}15`,
                         }}
                       >
-                        {item.course_code}
+                        {courseCodeLabel(item.course_code)}
                       </span>
                       <span className="text-[10px] uppercase font-semibold text-gray-400">
                         {item.assignment_type}
@@ -119,7 +122,7 @@ export const UpcomingTimeline: React.FC<UpcomingTimelineProps> = ({ assignments 
 
                 <div className="flex flex-col items-end flex-shrink-0">
                   <span className={`text-[10px] px-2 py-0.5 rounded-full border ${urgencyColor}`}>
-                    {urgencyText}
+                    {dueDateLabel(item.due_at)}
                   </span>
                   <span className="text-[10px] text-gray-500 mt-1">
                     {item.points_possible} pts

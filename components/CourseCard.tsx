@@ -1,5 +1,7 @@
 "use client";
 
+import { courseCodeLabel, dueDateLabel } from "@/lib/course-display";
+
 import React from "react";
 import { Sliders, Calendar, ArrowRight, CheckCircle2, User, ChevronRight } from "lucide-react";
 import { CourseGradeResult } from "@/lib/grades";
@@ -27,6 +29,7 @@ export interface CourseData {
       score_received: number | null;
       simulated_score?: number | null;
       is_graded: boolean | number;
+      is_submitted?: boolean | number;
       is_excused?: boolean;
       omit_from_final_grade?: boolean;
     }[];
@@ -41,10 +44,13 @@ export interface CourseData {
   assignments?: {
     id: string;
     name: string;
-    due_at: string;
+    due_at: string | null;
     points_possible: number;
     score_received: number | null;
-    is_graded: number;
+    is_graded: boolean | number;
+    is_submitted?: boolean | number;
+    is_excused?: boolean | number;
+    omit_from_final_grade?: boolean | number;
     assignment_type: string;
   }[];
   requiredForA: {
@@ -65,9 +71,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
 
   // Grade color theme
   let gradeBadgeColor = "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
-  if (letter === "B") gradeBadgeColor = "text-blue-400 bg-blue-500/10 border-blue-500/20";
-  if (letter === "C") gradeBadgeColor = "text-amber-400 bg-amber-500/10 border-amber-500/20";
-  if (letter === "U") gradeBadgeColor = "text-rose-400 bg-rose-500/10 border-rose-500/20";
+  if (letter.startsWith("B")) gradeBadgeColor = "text-blue-400 bg-blue-500/10 border-blue-500/20";
+  if (letter.startsWith("C")) gradeBadgeColor = "text-amber-400 bg-amber-500/10 border-amber-500/20";
+  if (["U", "D", "F"].includes(letter[0])) gradeBadgeColor = "text-rose-400 bg-rose-500/10 border-rose-500/20";
 
   const nextUpcoming = upcomingAssignments[0];
   let daysUntil: number | null = null;
@@ -79,7 +85,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
   return (
     <div
       onClick={() => onOpenDetails(course)}
-      className="glass-panel rounded-xl p-5 border border-border hover:border-gray-600 transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+      className="glass-panel min-w-0 rounded-xl p-5 border border-border hover:border-gray-600 transition-all cursor-pointer group flex flex-col justify-between relative overflow-hidden"
     >
       {/* Top Accent bar */}
       <div
@@ -100,7 +106,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
                   backgroundColor: `${course.color}15`,
                 }}
               >
-                {course.code}
+                {courseCodeLabel(course.code)}
               </span>
               <span className="truncate text-[11px] text-gray-400">{course.term}</span>
             </div>
@@ -121,9 +127,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
               <span className="text-2xl font-black text-white">
                 {gradePct !== null ? `${gradePct}%` : "—"}
               </span>
-              <span className={`text-xs font-extrabold px-1.5 py-0.5 rounded border ${gradeBadgeColor}`}>
+              {letter !== "N/A" && <span className={`text-xs font-extrabold px-1.5 py-0.5 rounded border ${gradeBadgeColor}`}>
                 {letter}
-              </span>
+              </span>}
             </div>
             <span className="block text-[10px] text-gray-400">
               {grades.gradeSource === "canvas" ? "Current Canvas grade" : grades.gradeSource === "estimate" ? "Estimated from graded work" : grades.gradeStatus === "hidden" ? "Grade hidden in Canvas" : "Grade unavailable"}
@@ -135,7 +141,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
         <div className="mt-4">
           <div className="flex items-center justify-between text-[11px] text-gray-400 mb-1.5">
             <span>Grading Breakdown</span>
-            <span>{grades.currentGradePercent !== null ? `${Math.round(grades.gradedWeightSum * 10) / 10}% graded` : "No graded result"}</span>
+            <span>{grades.currentGradePercent !== null ? `${Math.round(grades.gradedWeightSum * 10) / 10}% ${grades.gradingMode === "points" ? "of points graded" : "group weight has grades"}` : "No graded result"}</span>
           </div>
           <div className="w-full bg-surface-raised h-2 rounded-full overflow-hidden flex border border-border/50">
             {grades.gradingMode === "weighted" && course.categories.map((cat, idx) => {
@@ -170,7 +176,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
               {nextUpcoming.name}
             </span>
             <span className={`font-semibold flex-shrink-0 ${daysUntil !== null && daysUntil <= 2 ? "text-amber-400" : "text-gray-400"}`}>
-              ({daysUntil !== null ? (daysUntil <= 0 ? "Today" : `in ${daysUntil}d`) : ""})
+              ({dueDateLabel(nextUpcoming.due_at)})
             </span>
           </div>
         ) : (

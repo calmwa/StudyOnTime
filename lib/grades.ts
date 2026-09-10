@@ -90,6 +90,7 @@ export function calculateCourseGrades(
   let gradedWeightSum = 0;
 
   let projectedWeightedEarnedSum = 0;
+  let projectedActiveWeight = 0;
   let totalWeightSum = 0;
 
   const categoryBreakdown = validCategories.map((cat) => {
@@ -139,6 +140,7 @@ export function calculateCourseGrades(
     if (simulatedPossibleInCat > 0) {
       simulatedScorePercent = (simulatedEarnedInCat / simulatedPossibleInCat) * 100;
       projectedWeightedEarnedSum += (simulatedScorePercent * cat.weight) / 100;
+      projectedActiveWeight += cat.weight;
     } else if (earnedScorePercent !== null) {
       projectedWeightedEarnedSum += (earnedScorePercent * cat.weight) / 100;
     }
@@ -169,9 +171,9 @@ export function calculateCourseGrades(
 
   // Normalize Projected Grade
   let projectedGradePercent: number | null = null;
-  if (weighted && totalWeightSum > 0) {
-    // If totalWeightSum is 100, projectedWeightedEarnedSum is the direct percentage
-    projectedGradePercent = totalWeightSum === 100 ? projectedWeightedEarnedSum : (projectedWeightedEarnedSum / totalWeightSum) * 100;
+  if (weighted && projectedActiveWeight > 0) {
+    // Empty groups and groups with no supplied scores must not count as zeros.
+    projectedGradePercent = projectedWeightedEarnedSum / projectedActiveWeight * 100;
   } else if (!weighted) {
     const assignments = validCategories.flatMap((category) => category.assignments);
     let earned = 0;

@@ -1,5 +1,7 @@
 "use client";
 
+import { courseCodeLabel } from "@/lib/course-display";
+
 import React from "react";
 import { Flame, Play, CheckCircle2 } from "lucide-react";
 import { CourseData } from "./CourseCard";
@@ -102,7 +104,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
           </span>
         </div>
         <span className="text-[10px] text-gray-400 bg-surface-raised px-2 py-0.5 rounded border border-border">
-          {bestAction.categoryWeight.toFixed(1)}% {bestAction.categoryWeightBasis === "group" ? "group weight" : "of points"}
+          {bestAction.categoryWeight.toFixed(1)}% {bestAction.categoryWeightBasis === "group" ? "group weight" : "group point share"}
         </span>
       </div>
 
@@ -117,7 +119,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
               backgroundColor: `${bestAction.courseColor}15`,
             }}
           >
-            {bestAction.courseCode}
+            {courseCodeLabel(bestAction.courseCode)}
           </span>
           <span className="text-[11px] font-semibold text-gray-400 truncate">
             {bestAction.courseName}
@@ -128,7 +130,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
         </h4>
         <div className="flex items-center space-x-2 text-xs text-gray-300 mt-1">
           <span className={`font-semibold ${isUrgent ? "text-amber-400" : "text-gray-300"}`}>
-            ⏰ {bestAction.hoursRemaining <= 24 ? `Due in ${bestAction.hoursRemaining} hrs` : `Due in ${bestAction.daysRemaining} days`}
+            ⏰ {bestAction.hoursRemaining < 0 ? `Overdue by ${Math.abs(bestAction.hoursRemaining)} hrs` : bestAction.hoursRemaining <= 24 ? `Due in ${bestAction.hoursRemaining} hrs` : `Due in ${bestAction.daysRemaining} days`}
           </span>
           <span className="text-gray-500">•</span>
           <span className="text-gray-400">Est. 50m focus</span>

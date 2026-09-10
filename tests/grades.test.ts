@@ -158,3 +158,17 @@ test("excludes excused and omitted assignments from grades and targets", () => {
   assert.equal(calculateCourseGrades(categories).currentGradePercent, 90);
   assert.deepEqual(calculateRequiredScoreOnRemaining(categories, 90), { requiredAveragePercent: null, isAchievable: true });
 });
+
+test("weighted projections do not invent zero grades for empty or unscored groups", () => {
+  const categories = [
+    { id: "work", name: "Work", weight: 30, assignments: [assignment("graded", 100, 85, true)] },
+    { id: "exam", name: "Exam", weight: 70, assignments: [assignment("future", 100, null, false)] },
+  ];
+  const current = calculateCourseGrades(categories);
+  assert.equal(current.projectedGradePercent, 85);
+  assert.equal(current.currentGradePercent, 85);
+  assert.equal(calculateCourseGrades([categories[1]]).projectedGradePercent, null);
+  assert.equal(calculateCourseGrades([{ ...categories[0], assignments: [] }]).projectedGradePercent, null);
+  const simulated = calculateCourseGrades([categories[0], { ...categories[1], assignments: [{ ...categories[1].assignments[0], simulated_score: 90 }] }]);
+  assert.equal(simulated.projectedGradePercent, 88.5);
+});

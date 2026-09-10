@@ -76,6 +76,38 @@ function initSchema(db: Database.Database) {
 
   // Legacy settings table support during transition
   db.exec(`
+    CREATE TABLE IF NOT EXISTS notification_preferences (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      assignments_enabled INTEGER NOT NULL DEFAULT 0,
+      lead_minutes INTEGER NOT NULL DEFAULT 120,
+      repeat_minutes INTEGER NOT NULL DEFAULT 0,
+      announcements_enabled INTEGER NOT NULL DEFAULT 0,
+      announcements_since TEXT,
+      next_announcement_check_at TEXT,
+      next_check_at TEXT NOT NULL,
+      lease_token TEXT,
+      locked_until TEXT,
+      last_checked_at TEXT,
+      processing_error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS notification_preferences_due_idx ON notification_preferences(next_check_at, locked_until);
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      href TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      read_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS notifications_inbox_idx ON notifications(user_id, expires_at, created_at);
+    CREATE INDEX IF NOT EXISTS notifications_source_idx ON notifications(user_id, kind, source_id);
+  `);
+
+  db.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,

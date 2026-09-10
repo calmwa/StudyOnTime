@@ -1,7 +1,10 @@
 "use client";
 
+import { courseCodeLabel } from "@/lib/course-display";
+import { nextLocalMidnight, semesterWeekDates } from "@/lib/semester-weeks";
+
 import React, { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, Calendar, ChevronRight, Info } from "lucide-react";
+import { Activity, AlertTriangle, History } from "lucide-react";
 import { CourseData } from "./CourseCard";
 
 interface CrunchWeekHeatmapProps {
@@ -22,6 +25,7 @@ interface WeekData {
   }[];
   intensity: "low" | "medium" | "high" | "crunch";
   isCurrentWeek: boolean;
+  isPastWeek: boolean;
 }
 
 const parseDueDate = (dueAt: unknown): Date | null => {
@@ -37,6 +41,29 @@ const isExcused = (assignment: unknown) => {
 };
 
 export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses }) => {
+  const [nowTime, setNowTime] = useState<number | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setNowTime(now.getTime());
+      timer = setTimeout(refresh, nextLocalMidnight(now).getTime() - now.getTime() + 25);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
   const assignmentDates = useMemo(() => courses
     .flatMap((course) => course.assignments || [])
     .filter((assignment) => !isExcused(assignment))
@@ -60,11 +87,11 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
   }, [assignmentDates]);
 
   const semesterStartTime = semesterStart.getTime();
-  const currentWeek = Math.min(16, Math.max(1,
-    Math.floor((Date.now() - semesterStartTime) / (7 * 24 * 60 * 60 * 1000)) + 1
-  ));
-  const isDuringSemester = Date.now() >= semesterStartTime
-    && Date.now() < semesterStartTime + 16 * 7 * 24 * 60 * 60 * 1000;
+  const weekDates = useMemo(() => Array.from({ length: 16 }, (_, index) =>
+    semesterWeekDates(semesterStart, index)), [semesterStart]);
+  const currentWeek = weekDates.findIndex(({ start, end }) =>
+    nowTime !== null && nowTime >= start.getTime() && nowTime < end.getTime()) + 1;
+  const isDuringSemester = currentWeek > 0;
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
 
   useEffect(() => {
@@ -73,11 +100,9 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
 
   const weeks: WeekData[] = Array.from({ length: 16 }, (_, i) => {
     const weekNum = i + 1;
-    const weekStart = new Date(semesterStart.getTime() + i * 7 * 24 * 60 * 60 * 1000);
-    const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-    const now = new Date();
-    const isCurrentWeek = now >= weekStart && now < weekEnd;
+    const { start: weekStart, end: weekEnd } = weekDates[i];
+    const isCurrentWeek = weekNum === currentWeek;
+    const isPastWeek = nowTime !== null && nowTime >= weekEnd.getTime();
 
     // Find all assignments in this week
     const weekItems: any[] = [];
@@ -118,13 +143,12 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
       items: weekItems,
       intensity,
       isCurrentWeek,
+      isPastWeek,
     };
   });
 
   const activeWeekData = weeks.find((w) => w.weekNum === selectedWeek) || weeks[0];
-  const crunchWeeks = weeks.filter((w) => w.intensity === "crunch" || w.intensity === "high");
-
-  const getIntensityStyle = (intensity: string, isCurrent: boolean, isSelected: boolean) => {
+  const getIntensityStyle = (intensity: string, isPast: boolean, isSelected: boolean) => {
     let base = "border-border bg-surface-raised/60 text-gray-400";
 
     switch (intensity) {
@@ -141,6 +165,10 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
       default:
         base = "border-border/60 bg-surface/50 text-gray-500";
         break;
+    }
+
+    if (isPast) {
+      base = "border-gray-600/40 bg-gray-800/40 text-gray-400";
     }
 
     if (isSelected) {
@@ -160,7 +188,11 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
             Semester Workload & Crunch Week Heatmap
           </h2>
         </div>
-        <div className="flex items-center space-x-3 text-[11px] text-gray-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+          <span className="flex items-center space-x-1">
+            <History className="h-2.5 w-2.5" aria-hidden="true" />
+            <span>Past</span>
+          </span>
           <span className="flex items-center space-x-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-surface/80 border border-border" />
             <span>Light</span>
@@ -180,68 +212,57 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
         </div>
       </div>
 
-      {/* Keep each week readable; the timeline scrolls within the panel instead of shrinking or wrapping. */}
-      <div
-        aria-describedby="semester-workload-scroll-hint"
-        aria-label="Semester workload timeline"
-        className="overflow-x-auto overscroll-x-contain pb-2 pt-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-        data-testid="semester-workload-timeline"
-        role="region"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          const scrollAmount = 96;
-          if (event.key === "ArrowLeft") {
-            event.currentTarget.scrollBy({ left: -scrollAmount });
-          } else if (event.key === "ArrowRight") {
-            event.currentTarget.scrollBy({ left: scrollAmount });
-          } else if (event.key === "Home") {
-            event.currentTarget.scrollTo({ left: 0 });
-          } else if (event.key === "End") {
-            event.currentTarget.scrollTo({ left: event.currentTarget.scrollWidth });
-          } else {
-            return;
-          }
-          event.preventDefault();
-        }}
-      >
-        <p id="semester-workload-scroll-hint" className="sr-only">
-          Sixteen weekly workload blocks. Use the left and right arrow keys to scroll the timeline.
-        </p>
-        <div className="flex min-w-max gap-1.5">
-          {weeks.map((w) => {
-            const isSelected = w.weekNum === selectedWeek;
-            const style = getIntensityStyle(w.intensity, w.isCurrentWeek, isSelected);
+      {/* 16-Week Heatmap Bars */}
+      <div className="grid grid-cols-8 gap-1.5 pt-1 sm:grid-cols-16" data-testid="semester-workload-heatmap">
+        {weeks.map((w) => {
+          const isSelected = w.weekNum === selectedWeek;
+          const style = getIntensityStyle(w.intensity, w.isPastWeek, isSelected);
+          const weekState = w.isPastWeek ? "past" : w.isCurrentWeek ? "current" : "upcoming";
 
-            return (
-              <button
-                key={w.weekNum}
-                aria-pressed={isSelected}
-                onClick={() => setSelectedWeek(w.weekNum)}
-                className={`relative flex h-20 w-[4.75rem] shrink-0 cursor-pointer flex-col items-center justify-between rounded-lg border p-2 transition-all hover:border-emerald-400 ${style}`}
-              >
-                {w.isCurrentWeek && (
-                  <span className="absolute -right-1 -top-1.5 h-2.5 w-2.5 rounded-full border border-background bg-emerald-400 animate-pulse" title="Current Week" />
-                )}
-                <span className="text-[10px] font-mono font-bold tracking-tight">{w.label}</span>
-                <div className="my-auto flex flex-col items-center">
-                  <span className="text-xs font-extrabold">{w.items.length}</span>
-                  <span className="text-[8px] uppercase">{w.items.length === 1 ? "item" : "items"}</span>
-                </div>
-                {w.intensity === "crunch" && (
-                  <span className="text-[8px] font-bold uppercase text-rose-400">🔥 Heavy</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+          return (
+            <button
+              key={w.weekNum}
+              type="button"
+              onClick={() => setSelectedWeek(w.weekNum)}
+              aria-label={`Week ${w.weekNum}, ${w.isPastWeek ? "passed" : weekState}, ${w.items.length} scheduled ${w.items.length === 1 ? "deliverable" : "deliverables"}`}
+              aria-current={w.isCurrentWeek ? "date" : undefined}
+              aria-pressed={isSelected}
+              data-week-state={weekState}
+              className={`relative flex h-20 cursor-pointer flex-col items-center justify-between rounded-lg border p-2 transition-all hover:border-emerald-400 ${style}`}
+            >
+              {w.isCurrentWeek && (
+                <span className="absolute -top-1.5 -right-1 h-2.5 w-2.5 rounded-full border border-background bg-emerald-400 animate-pulse" title="Current Week" />
+              )}
+              <span className="text-[10px] font-mono font-bold tracking-tight">{w.label}</span>
+              <div className="my-auto flex flex-col items-center">
+                <span className="text-xs font-extrabold">{w.items.length}</span>
+                <span className="text-[8px] uppercase">{w.items.length === 1 ? "item" : "items"}</span>
+              </div>
+              {w.isPastWeek ? (
+                <span className="flex items-center gap-0.5 text-[8px] font-bold uppercase">
+                  <History className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Past</span>
+                </span>
+              ) : w.intensity === "crunch" && (
+                <span className="text-[8px] font-bold uppercase text-rose-400">🔥 Heavy</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Selected Week Detail Panel */}
-      <div className="mt-4 pt-3 border-t border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center space-x-2">
+      <div className="mt-4 flex flex-col gap-3 border-t border-border/80 pt-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold text-white px-2 py-0.5 rounded bg-surface-raised border border-border">
             Week {activeWeekData.weekNum} Scheduled Deliverables ({activeWeekData.items.length})
           </span>
+          {activeWeekData.isPastWeek && (
+            <span className="flex items-center gap-1 rounded border border-gray-600/40 bg-gray-800/40 px-2 py-0.5 text-[10px] font-bold text-gray-400">
+              <History className="h-3 w-3" aria-hidden="true" />
+              Past week
+            </span>
+          )}
           {activeWeekData.isCurrentWeek && (
             <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
               📍 Current Active Week
@@ -255,30 +276,58 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div
+          aria-describedby="semester-workload-assignment-scroll-hint"
+          aria-label={`Week ${activeWeekData.weekNum} scheduled deliverables`}
+          className="w-full overflow-x-auto overscroll-x-contain pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          data-testid="semester-workload-assignment-strip"
+          role="region"
+          tabIndex={0}
+          onKeyDown={(event) => {
+            const scrollAmount = 272;
+            if (event.key === "ArrowLeft") {
+              event.currentTarget.scrollBy({ left: -scrollAmount });
+            } else if (event.key === "ArrowRight") {
+              event.currentTarget.scrollBy({ left: scrollAmount });
+            } else if (event.key === "Home") {
+              event.currentTarget.scrollTo({ left: 0 });
+            } else if (event.key === "End") {
+              event.currentTarget.scrollTo({ left: event.currentTarget.scrollWidth });
+            } else {
+              return;
+            }
+            event.preventDefault();
+          }}
+        >
+          <p id="semester-workload-assignment-scroll-hint" className="sr-only">
+            Scheduled deliverable cards. Use the left and right arrow keys to scroll the list.
+          </p>
           {activeWeekData.items.length === 0 ? (
             <span className="text-xs text-gray-500">No major exams or deliverables this week.</span>
           ) : (
-            activeWeekData.items.map((item) => (
-              <div
-                key={item.id}
-                className="flex min-w-0 max-w-full items-center space-x-1.5 rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs"
-              >
-                <span
-                  className="max-w-[6rem] shrink truncate font-bold text-[10px] sm:max-w-[10rem]"
-                  style={{ color: item.courseColor }}
-                  title={item.courseCode}
+            <div className="flex min-w-max gap-2">
+              {activeWeekData.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex h-24 w-[17rem] shrink-0 flex-col items-start justify-between gap-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs"
+                  data-testid="semester-workload-assignment-card"
                 >
-                  {item.courseCode}:
-                </span>
-                <span className="max-w-[7.5rem] truncate font-medium text-gray-200 sm:max-w-[180px]" title={item.name}>
-                  {item.name}
-                </span>
-                <span className="max-w-[4.5rem] truncate text-[10px] font-semibold uppercase text-gray-400" title={item.type}>
-                  ({item.type})
-                </span>
-              </div>
-            ))
+                  <span
+                    className="w-full truncate font-bold text-[10px]"
+                    style={{ color: item.courseColor }}
+                    title={item.courseCode}
+                  >
+                    {courseCodeLabel(item.courseCode)}
+                  </span>
+                  <span className="w-full min-w-0 line-clamp-2 font-medium text-gray-200" title={item.name}>
+                    {item.name}
+                  </span>
+                  <span className="max-w-[4.5rem] shrink truncate text-[10px] font-semibold uppercase text-gray-400" title={item.type}>
+                    ({item.type})
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { GraduationCap, RefreshCw, Settings, ShieldCheck, School } from "lucide-react";
+import { NotificationCenter } from "@/components/NotificationCenter";
 
 interface NavbarProps {
   appMode: "demo" | "live";
@@ -125,6 +126,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden sm:inline">{isSyncing ? "Syncing…" : "Sync Canvas"}</span>
             </button>
           )}
+
+          <NotificationCenter refreshKey={lastSyncedAt} />
 
           <button
             type="button"

@@ -1,5 +1,7 @@
 "use client";
 
+import { courseCodeLabel } from "@/lib/course-display";
+
 import React, { useState, useEffect } from "react";
 import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award } from "lucide-react";
 import { CourseData } from "./CourseCard";
@@ -37,6 +39,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
         });
       });
       setSimScores(initial);
+      setSaveError(null);
     }
   }, [course]);
 
@@ -47,6 +50,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
     assignments: (category.assignments || []).map((assignment) => ({
       ...assignment,
       is_graded: Boolean(assignment.is_graded),
+      is_submitted: Boolean(assignment.is_submitted),
       simulated_score: !assignment.is_graded && simScores[assignment.id] !== undefined ? simScores[assignment.id] : assignment.simulated_score,
     })),
   })), undefined, { weighted: course.apply_assignment_group_weights ?? undefined });
@@ -99,7 +103,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
             <div className="min-w-0">
               <div className="flex min-w-0 items-center space-x-2">
                 <span className="max-w-full truncate text-xs font-bold px-2 py-0.5 rounded bg-surface border border-border text-gray-200">
-                  {course.code}
+                  {courseCodeLabel(course.code)}
                 </span>
                 <span className="truncate text-xs text-gray-400">{course.term}</span>
               </div>
@@ -110,6 +114,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="Close course details"
             className="shrink-0 p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-gray-400 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
@@ -127,9 +132,9 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                 <span className="text-3xl font-black text-white">
                   {course.grades.currentGradePercent !== null ? `${course.grades.currentGradePercent}%` : "—"}
                 </span>
-                <span className="text-sm font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                {course.grades.currentLetterGrade !== "N/A" && <span className="text-sm font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                   {course.grades.currentLetterGrade}
-                </span>
+                </span>}
               </div>
               <span className="text-[11px] text-gray-500 mt-2">
                 {course.grades.gradeSource === "canvas" ? "Current grade reported by Canvas" : course.grades.gradeSource === "estimate" ? "Estimated from graded coursework" : course.grades.gradeStatus === "hidden" ? "Current grade is hidden in Canvas" : "Current grade is unavailable"}
@@ -141,7 +146,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
               <div className="flex items-center justify-between text-emerald-400">
                 <span className="text-xs font-semibold uppercase tracking-wider flex items-center space-x-1">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Simulated Final</span>
+                  <span>Estimated What-If Grade</span>
                 </span>
                 <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
                   Grade: {liveGrades.projectedLetterGrade}
@@ -149,7 +154,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
               </div>
               <div className="flex items-baseline space-x-2 mt-1">
                 <span className="text-3xl font-black text-emerald-300">{liveGrades.projectedGradePercent !== null ? `${liveGrades.projectedGradePercent}%` : "—"}</span>
-                <span className="text-xs text-gray-400">final projection</span>
+                <span className="text-xs text-gray-400">based on available assignments</span>
               </div>
               <span className="text-[11px] text-emerald-400/80 mt-2">
                 {liveGrades.projectedGradePercent !== null && liveGrades.projectedGradePercent >= 90 ? "✨ On track for an A!" : liveGrades.projectedGradePercent !== null ? "Adjust sliders below to simulate target" : "No graded or simulated points available"}
@@ -171,11 +176,11 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     <span className="text-xs text-gray-400 ml-1.5">avg needed on remaining</span>
                   </div>
                 ) : (
-                  <span className="text-sm font-semibold text-emerald-400">Target already secured!</span>
+                  <span className="text-sm font-semibold text-gray-300">{course.requiredForA.isAchievable ? "Target met for available work" : "Not enough remaining graded work to calculate"}</span>
                 )}
               </div>
               <span className="text-[11px] text-gray-500 mt-2">
-                {course.requiredForA.isAchievable ? "Target is achievable" : "Requires extra credit"}
+                {course.requiredForA.requiredAveragePercent === null ? "Estimate uses the assignments currently available in Canvas." : course.requiredForA.isAchievable ? "Target is achievable" : "Target exceeds the available remaining points"}
               </span>
             </div>
           </div>
@@ -233,6 +238,8 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                             <div className="flex items-center space-x-3 w-full sm:w-64">
                               <input
                                 type="range"
+                                aria-label={`Simulated score for ${asg.name}`}
+                                disabled={isUpdating}
                                 min="0"
                                 max={asg.points_possible}
                                 step="1"
@@ -240,6 +247,11 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                                 onChange={(e) => handleSliderChange(asg.id, Number(e.target.value))}
                                 onMouseUp={(e) => handleSliderCommit(asg.id, Number((e.target as HTMLInputElement).value))}
                                 onTouchEnd={(e) => handleSliderCommit(asg.id, Number((e.target as HTMLInputElement).value))}
+                                onKeyUp={(e) => {
+                                  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(e.key)) {
+                                    void handleSliderCommit(asg.id, Number(e.currentTarget.value));
+                                  }
+                                }}
                                 className="w-full accent-emerald-500 bg-surface-raised cursor-pointer"
                               />
                               <div className="w-20 text-right font-mono text-xs font-bold text-emerald-400">
@@ -297,11 +309,11 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                                 <div className="text-right">
                                   <span className="font-bold text-white">{asg.score_received}</span>
                                   <span className="text-gray-500"> / {asg.points_possible}</span>
-                                  <span className="ml-1.5 text-emerald-400 font-semibold">({pct}%)</span>
+                                  {pct !== null && <span className="ml-1.5 text-emerald-400 font-semibold">({pct}%)</span>}
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-amber-400/90 font-sans px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
-                                  Pending ({asg.points_possible} pts)
+                                  {asg.is_excused ? "Excused" : asg.is_submitted ? "Submitted — awaiting grade" : asg.omit_from_final_grade ? "Not counted toward grade" : `Pending (${asg.points_possible} pts)`}
                                 </span>
                               )}
                             </div>

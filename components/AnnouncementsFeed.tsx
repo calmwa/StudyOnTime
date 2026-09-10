@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { requestJSON } from "@/lib/client-api";
+import { courseCodeLabel } from "@/lib/course-display";
 import { Megaphone, Bell, CheckCircle2, ChevronDown, ChevronUp, User, ExternalLink } from "lucide-react";
 
 export interface AnnouncementItem {
@@ -18,45 +20,47 @@ export interface AnnouncementItem {
 
 interface AnnouncementsFeedProps {
   onRefresh?: () => void;
+  refreshKey?: string;
 }
 
-export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh }) => {
+export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh, refreshKey }) => {
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchAnnouncements();
-  }, []);
-
-  const fetchAnnouncements = async () => {
+  const fetchAnnouncements = useCallback(async () => {
     setIsLoading(true);
+    setError("");
     try {
-      const res = await fetch("/api/announcements");
-      const data = await res.json();
-      if (data.announcements) {
+      const data = await requestJSON<{ announcements: AnnouncementItem[] }>("/api/announcements");
+      if (Array.isArray(data.announcements)) {
         setAnnouncements(data.announcements);
         // Expand first unread announcement by default
         const firstUnread = data.announcements.find((a: AnnouncementItem) => !a.is_read);
         if (firstUnread) setExpandedId(firstUnread.id);
-      }
+      } else throw new Error("Announcements could not be loaded. Please retry.");
     } catch (e) {
-      console.error("Failed to fetch announcements", e);
+      setError(e instanceof Error ? e.message : "Announcements could not be loaded. Please retry.");
     }
     setIsLoading(false);
-  };
+  }, []);
+
+  useEffect(() => { void fetchAnnouncements(); }, [fetchAnnouncements, refreshKey]);
 
   const handleMarkRead = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setAnnouncements((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, is_read: 1 } : a))
-    );
-    await fetch("/api/announcements", {
+    setError("");
+    try {
+    await requestJSON("/api/announcements", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, is_read: true }),
     });
+    setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, is_read: 1 } : a));
+    onRefresh?.();
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to mark announcement as read."); }
   };
 
   const toggleExpand = (id: string) => {
@@ -72,10 +76,10 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh 
   const unreadCount = announcements.filter((a) => !a.is_read).length;
 
   return (
-    <div className="glass-panel rounded-xl p-5 border border-border flex flex-col">
+    <div className="glass-panel min-w-0 rounded-xl p-5 border border-border flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center space-x-2">
+      <div className="flex min-w-0 flex-col gap-3 mb-4">
+        <div className="flex min-w-0 items-center gap-2">
           <Megaphone className="w-5 h-5 text-purple-400" />
           <h2 className="text-sm font-bold uppercase tracking-wider text-white">
             Canvas Announcements & Professor Updates
@@ -88,16 +92,17 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh 
         </div>
 
         {/* Filter */}
-        <div className="flex items-center space-x-2">
+        <div className="min-w-0 w-full">
           <select
+            aria-label="Filter announcements by course"
             value={selectedCourseFilter}
             onChange={(e) => setSelectedCourseFilter(e.target.value)}
-            className="px-2.5 py-1 bg-surface-raised border border-border rounded-lg text-xs text-gray-300 focus:outline-none"
+            className="w-full min-w-0 max-w-full truncate px-2.5 py-1 bg-surface-raised border border-border rounded-lg text-xs text-gray-300 focus:outline-none"
           >
             <option value="all">All Courses</option>
             {coursesList.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {courseCodeLabel(c)}
               </option>
             ))}
           </select>
@@ -105,10 +110,11 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh 
       </div>
 
       {/* Announcements List */}
+      {error && <div role="alert" className="mb-3 text-xs text-rose-300"><p>{error}</p><button disabled={isLoading} onClick={() => void fetchAnnouncements()} className="mt-1 underline">Retry announcements</button></div>}
       <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
         {filtered.length === 0 ? (
           <div className="py-6 text-center text-xs text-gray-500 border border-dashed border-border rounded-lg">
-            No recent announcements from professors.
+            {isLoading ? "Loading announcements…" : error ? "Announcements are unavailable." : "No recent announcements from professors."}
           </div>
         ) : (
           filtered.map((item) => {
@@ -139,14 +145,15 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh 
                     <div className="min-w-0">
                       <div className="flex items-center space-x-2">
                         <span
-                          className="text-[10px] font-bold px-1.5 py-0.2 rounded border"
+                          title={item.course_code}
+                          className="min-w-0 max-w-full truncate text-[10px] font-bold px-1.5 py-0.2 rounded border"
                           style={{
                             color: item.course_color,
                             borderColor: `${item.course_color}33`,
                             backgroundColor: `${item.course_color}15`,
                           }}
                         >
-                          {item.course_code}
+                          {courseCodeLabel(item.course_code)}
                         </span>
                         <span className="text-[11px] text-gray-400 flex items-center space-x-1">
                           <User className="w-2.5 h-2.5 text-gray-500" />

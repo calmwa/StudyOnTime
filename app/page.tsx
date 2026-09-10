@@ -178,14 +178,13 @@ export default function Dashboard() {
 
   // Update What-If Simulated Score
   const handleUpdateSimulatedScore = async (assignmentId: string, simulatedScore: number | null) => {
-    await fetch("/api/assignments/simulate", {
+    await requestJSON("/api/assignments/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ assignmentId, simulatedScore }),
     });
     // Refresh courses
-    const coursesRes = await fetch("/api/courses");
-    const coursesData = await coursesRes.json();
+    const coursesData = await requestJSON<{ courses: CourseData[]; overall: { averageGradePercent: number | null; estimatedGPA: number | null; totalCourses: number } }>("/api/courses");
     if (coursesData.courses) {
       setCourses(coursesData.courses);
       setOverall(coursesData.overall);
@@ -198,13 +197,12 @@ export default function Dashboard() {
 
   // Reset Simulations for Course
   const handleResetSimulations = async (courseId: string) => {
-    await fetch("/api/assignments/simulate", {
+    await requestJSON("/api/assignments/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ courseId, resetAll: true }),
     });
-    const coursesRes = await fetch("/api/courses");
-    const coursesData = await coursesRes.json();
+    const coursesData = await requestJSON<{ courses: CourseData[]; overall: { averageGradePercent: number | null; estimatedGPA: number | null; totalCourses: number } }>("/api/courses");
     if (coursesData.courses) {
       setCourses(coursesData.courses);
       setOverall(coursesData.overall);
@@ -336,7 +334,7 @@ export default function Dashboard() {
           {/* Right Column: Canvas Announcements & Upcoming Timeline */}
           <div className="xl:col-span-1 space-y-8">
             {/* Canvas Live Announcements & Feedback Feed */}
-            <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed /></section>
+            <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed refreshKey={settings.last_synced_at || ""} /></section>
 
             {/* Upcoming Deadlines Timeline */}
             <section id="deadlines" className="dashboard-section" tabIndex={-1} aria-label="Upcoming deadlines"><UpcomingTimeline assignments={allUpcoming} /></section>
