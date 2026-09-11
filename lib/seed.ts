@@ -13,7 +13,7 @@ export function seedDemoDocuments(userId: string = DEFAULT_USER_ID) {
   const db = getDb();
   const insertDocument = db.prepare(`INSERT OR IGNORE INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes) VALUES (?,?,?,?,?,'text/plain',?)`);
   const insertChunk = db.prepare(`INSERT OR IGNORE INTO document_chunks (id,user_id,document_id,course_id,chunk_index,content,token_count) VALUES (?,?,?,?,?,?,?)`);
-  const courses = db.prepare("SELECT id, code FROM courses WHERE user_id = ?").all(userId) as { id: string; code: string }[];
+  const courses = db.prepare("SELECT id, code FROM courses WHERE user_id = ? AND id IN (?, ?, ?, ?)").all(userId, ...["6150", "6156", "6114", "6158"].map(code => `course-itcs${code}-${userId}`)) as { id: string; code: string }[];
   const tx = db.transaction(() => {
     for (const course of courses) {
       const material = DEMO_MATERIALS[course.code];

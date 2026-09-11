@@ -8,6 +8,7 @@ import { CourseGradeResult } from "@/lib/grades";
 
 export interface CourseData {
   id: string;
+  canvas_url?: string | null;
   code: string;
   name: string;
   instructor?: string;
@@ -26,6 +27,7 @@ export interface CourseData {
       id: string;
       name: string;
       points_possible: number;
+    points_possible_known?: boolean | number;
       score_received: number | null;
       simulated_score?: number | null;
       is_graded: boolean | number;
@@ -39,13 +41,17 @@ export interface CourseData {
     name: string;
     due_at: string;
     points_possible: number;
+    points_possible_known?: boolean | number;
     assignment_type: string;
   }[];
   assignments?: {
     id: string;
     name: string;
+    canvas_url?: string | null;
+    description?: string | null;
     due_at: string | null;
     points_possible: number;
+    points_possible_known?: boolean | number;
     score_received: number | null;
     is_graded: boolean | number;
     is_submitted?: boolean | number;

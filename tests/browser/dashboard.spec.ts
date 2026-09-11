@@ -173,3 +173,23 @@ test("mobile navigation supports touch without horizontal overflow", async ({ pa
   await mkdir(".local-test/screenshots", { recursive: true });
   await page.screenshot({ path: ".local-test/screenshots/dashboard-mobile.png", fullPage: false });
 });
+
+test("token verification is acknowledged before slow course discovery finishes", async ({ page }) => {
+  await openDashboard(page);
+  await page.route("**/api/canvas/test", route => route.fulfill({ json: { success: true, user: { name: "Fixture Student" } } }));
+  await page.route("**/api/settings", route => route.request().method() === "POST" ? route.fulfill({ json: { success: true } }) : route.fallback());
+  let releaseCourses!: () => void;
+  const pending = new Promise<void>(resolve => { releaseCourses = resolve; });
+  await page.route("**/api/canvas/courses", async route => {
+    await pending;
+    await route.fulfill({ json: { courses: [{ id: 7, course_code: "TEST 101", name: "Fixture course" }] } });
+  });
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.locator('input[type="password"]').fill("fixture-pat");
+  await page.getByRole("button", { name: "Test Connection", exact: true }).click();
+  try {
+    await expect(page.getByRole("status")).toContainText("Token verified and saved. Loading courses");
+    await expect(page.getByRole("button", { name: "Loading courses…", exact: true })).toBeDisabled();
+  } finally { releaseCourses(); }
+  await expect(page.getByText("Connected as Fixture Student")).toBeVisible();
+});

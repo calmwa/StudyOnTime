@@ -5,7 +5,7 @@ export async function extractDocumentText(buffer: Buffer, fileName: string, cont
   if (contentType === "application/pdf" || lower.endsWith(".pdf")) {
     // pdf-parse has optional fixture loading at module evaluation time; defer
     // the import so Next.js build-time route discovery never touches fixtures.
-    const { default: pdfParse } = await import("pdf-parse");
+    const { default: pdfParse } = await import("pdf-parse/lib/pdf-parse.js");
     const result = await pdfParse(buffer);
     return { text: result.text, format: "pdf" };
   }

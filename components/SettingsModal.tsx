@@ -30,6 +30,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [domain, setDomain] = useState(canvasDomain || "https://uncc.instructure.com");
   const [showToken, setShowToken] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [connectionStage, setConnectionStage] = useState("Verifying token…");
   const [isSyncing, setIsSyncing] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; user?: any; error?: string } | null>(null);
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
@@ -57,17 +58,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleTest = async () => {
     setIsTesting(true);
+    setConnectionStage("Verifying token…");
     setTestResult(null);
     setAvailableCourses([]);
     setSelectedCourseIds([]);
     try {
       const res = await onTestConnection(token, domain);
       if (!res.success) { setTestResult(res); return; }
+      setConnectionStage("Token verified. Saving connection…");
       await onSaveToken(token, domain);
+      setConnectionStage("Token verified and saved. Loading courses…");
       await fetchCoursesForSelection();
       setTestResult(res);
     } catch (error) {
-      setTestResult({ success: false, error: error instanceof Error ? error.message : "Unable to save Canvas connection. Please try again." });
+      setTestResult({ success: false, error: error instanceof Error && error.name === "TimeoutError" ? "Token verified, but saving or loading courses took too long. Please retry; your token is still in the field." : error instanceof Error ? error.message : "Unable to save Canvas connection. Please try again." });
     } finally {
       setIsTesting(false);
     }
@@ -76,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fetchCoursesForSelection = async () => {
     setIsLoadingCourses(true);
     try {
-      const data = await requestJSON<{ courses: any[] }>("/api/canvas/courses");
+      const data = await requestJSON<{ courses: any[] }>("/api/canvas/courses", { signal: AbortSignal.timeout(20_000) });
       if (!Array.isArray(data.courses)) throw new Error("Unable to load Canvas courses. Please try again.");
       setAvailableCourses(data.courses);
       setSelectedCourseIds(data.courses.map((c: any) => c.id));
@@ -225,9 +229,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="px-4 py-2 bg-surface-raised hover:bg-surface-hover border border-border rounded-lg text-xs font-semibold text-white flex items-center space-x-2 transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isTesting ? "animate-spin" : ""}`} />
-                <span>{isTesting ? "Testing Token..." : "Test Connection"}</span>
+                <span>{isTesting ? (isLoadingCourses ? "Loading courses…" : "Connecting…") : "Test Connection"}</span>
               </button>
 
+              {isTesting && <p role="status" className="text-xs text-emerald-400">{connectionStage}</p>}
               {testResult && (
                 <div role={testResult.success ? "status" : "alert"} className={`text-xs flex items-center space-x-1.5 ${testResult.success ? "text-emerald-400" : "text-rose-400"}`}>
                   {testResult.success ? (

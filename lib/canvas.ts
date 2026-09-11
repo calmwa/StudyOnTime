@@ -1,3 +1,4 @@
+import { saveCanvasSyllabus } from "./syllabus-source";
 import { getDb, DEFAULT_USER_ID } from "./db";
 import { decryptToken, hashFile } from "./crypto";
 import { isMysqlConfigured, prisma } from "./prisma";
@@ -12,6 +13,7 @@ export interface CanvasUser {
 }
 
 export interface CanvasCourse {
+  syllabus_body?: string;
   id: number;
   name: string;
   course_code: string;
@@ -268,7 +270,7 @@ export async function fetchCanvasCourses(
 ): Promise<CanvasCourse[]> {
   const token = resolveToken(rawToken);
   const base = normalizeCanvasDomain(domain);
-  const courses = await fetchCanvasPages<CanvasCourse>(`${base}/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&per_page=100`, token, "Canvas courses", deadline);
+  const courses = await fetchCanvasPages<CanvasCourse>(`${base}/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&include[]=syllabus_body&per_page=100`, token, "Canvas courses", deadline);
   const valid = courses.filter(c => c && Number.isSafeInteger(c.id) && c.id > 0 && typeof c.name === "string" && typeof c.course_code === "string");
   if (valid.length !== courses.length) warnings?.push(`${courses.length - valid.length} Canvas course(s) were inaccessible or incomplete and were skipped. Existing courses were kept.`);
   return valid;
@@ -503,11 +505,13 @@ export async function syncCanvasToDatabase(
                 "isExcused" in assignmentStatus ? 1 : 0,
                 "omitFromFinalGrade" in assignmentStatus ? 1 : 0
               );
+              db.prepare("UPDATE assignments SET points_possible_known = ? WHERE id = ? AND user_id = ?").run(Number(asg.points_possible != null), asgLocalId, userId);
             }
           }
         }
 
       })();
+      await saveCanvasSyllabus(userId, courseLocalId, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
       syncedCount++;
     } catch (err: any) {
       errors.push(`Course ${c.name}: ${err instanceof CanvasApiError ? err.message : "Unable to save course data; retry sync."}`);
@@ -585,10 +589,11 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
           await tx.assignmentCategory.upsert({ where: { id: categoryId }, update: { name: group.name, weight: group.group_weight || 0 }, create: { id: categoryId, userId, courseId: course.id, canvasId: group.id, name: group.name, weight: group.group_weight || 0 } });
           for (const asg of group.assignments || []) {
             const name = asg.name.toLowerCase(); const assignmentType = name.includes("exam") || name.includes("midterm") || name.includes("final") ? "exam" : name.includes("quiz") ? "quiz" : name.includes("project") ? "project" : name.includes("reading") || name.includes("critique") ? "reading" : "assignment";
-            await tx.assignment.upsert({ where: { id: `asg-canvas-${asg.id}-${userId}` }, update: { name: asg.name, description: asg.description || "", categoryId, dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, ...(asg.submission && "score" in asg.submission ? { scoreReceived: asg.submission.score ?? null, isGraded: asg.submission.score != null } : {}), ...canvasAssignmentStatus(asg), assignmentType }, create: { id: `asg-canvas-${asg.id}-${userId}`, userId, courseId: course.id, categoryId, canvasId: asg.id, name: asg.name, description: asg.description || "", dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, scoreReceived: asg.submission?.score ?? null, isGraded: asg.submission?.score != null, assignmentType, ...canvasAssignmentStatus(asg) } });
+            await tx.assignment.upsert({ where: { id: `asg-canvas-${asg.id}-${userId}` }, update: { name: asg.name, description: asg.description || "", categoryId, dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, pointsPossibleKnown: asg.points_possible != null, ...(asg.submission && "score" in asg.submission ? { scoreReceived: asg.submission.score ?? null, isGraded: asg.submission.score != null } : {}), ...canvasAssignmentStatus(asg), assignmentType }, create: { id: `asg-canvas-${asg.id}-${userId}`, userId, courseId: course.id, categoryId, canvasId: asg.id, name: asg.name, description: asg.description || "", dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, pointsPossibleKnown: asg.points_possible != null, scoreReceived: asg.submission?.score ?? null, isGraded: asg.submission?.score != null, assignmentType, ...canvasAssignmentStatus(asg) } });
           }
         }
       }, { maxWait: 5_000, timeout: Math.max(1, Math.min(30_000, deadline - Date.now())) });
+      await saveCanvasSyllabus(userId, courseLocalId, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
       syncedCoursesCount++;
     } catch (error) { errors.push(`Course ${c.name}: ${error instanceof CanvasApiError ? error.message : "Unable to save course data; retry sync."}`); }
   }

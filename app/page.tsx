@@ -1,5 +1,7 @@
 "use client";
 
+import { assignmentGradeShare } from "@/lib/assignment-overview";
+
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { APIRequestError, requestJSON } from "@/lib/client-api";
@@ -21,6 +23,7 @@ import { LayoutGrid, Sparkles, BookOpen, Clock, AlertCircle } from "lucide-react
 import { findUniversityByDomain } from "@/lib/universities";
 
 export default function Dashboard() {
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
   const [courses, setCourses] = useState<CourseData[]>([]);
   const [overall, setOverall] = useState<{
     averageGradePercent: number | null;
@@ -120,9 +123,10 @@ export default function Dashboard() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, domain }),
+        signal: AbortSignal.timeout(15_000),
       });
     } catch (err: any) {
-      return { success: false, error: err.message || "Failed to test connection" };
+      return { success: false, error: err.name === "TimeoutError" ? "Canvas verification took too long. Check your school address and try again." : err.message || "Failed to test connection" };
     }
   };
 
@@ -132,6 +136,7 @@ export default function Dashboard() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ canvas_token: token, canvas_domain: domain }),
+      signal: AbortSignal.timeout(15_000),
     });
     setSettings((prev) => ({
       ...prev,
@@ -213,25 +218,21 @@ export default function Dashboard() {
     }
   };
 
-  // Flatten all upcoming assignments for the timeline
+  // Keep overdue and undated work available alongside upcoming deadlines.
   const allUpcoming = courses.flatMap((c) =>
-    (c.upcomingAssignments || []).map((a) => ({
-      id: a.id,
+    (c.assignments || []).map((a) => ({
+      ...a,
       course_id: c.id,
       course_code: c.code,
       course_color: c.color,
-      name: a.name,
-      due_at: a.due_at,
-      points_possible: a.points_possible,
-      assignment_type: a.assignment_type,
-      difficulty_rating: 4,
+      grade_share: assignmentGradeShare(a, c.categories, c.apply_assignment_group_weights),
     }))
   );
 
   // Urgent count (< 48 hrs)
   const urgentCount = allUpcoming.filter((a) => {
-    const diff = (new Date(a.due_at).getTime() - Date.now()) / (1000 * 60 * 60);
-    return diff <= 48 && diff >= -12;
+    const diff = (new Date(a.due_at || "").getTime() - Date.now()) / (1000 * 60 * 60);
+    return !a.is_graded && !a.is_submitted && !a.is_excused && diff <= 48;
   }).length;
 
   const today = new Date();
@@ -286,7 +287,7 @@ export default function Dashboard() {
         </section>
 
         {/* 16-Week Semester Workload & Crunch Week Heatmap */}
-        <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} /></section>
+        <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} onSelectAssignment={setSelectedAssignmentId} /></section>
 
         {/* 2-Column Command Center Layout */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
@@ -337,7 +338,7 @@ export default function Dashboard() {
             <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed refreshKey={settings.last_synced_at || ""} /></section>
 
             {/* Upcoming Deadlines Timeline */}
-            <section id="deadlines" className="dashboard-section" tabIndex={-1} aria-label="Upcoming deadlines"><UpcomingTimeline assignments={allUpcoming} /></section>
+            <section id="deadlines" className="dashboard-section" tabIndex={-1} aria-label="Upcoming deadlines"><UpcomingTimeline assignments={allUpcoming} selectedId={selectedAssignmentId} onSelect={setSelectedAssignmentId} /></section>
           </div>
         </div>
         <section id="study-tools" className="dashboard-section rounded-2xl border border-border bg-surface p-6" tabIndex={-1} aria-labelledby="study-tools-title">

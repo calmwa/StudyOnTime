@@ -83,14 +83,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end sm:gap-3">
           <div role="group" aria-label="Data mode" className="flex items-center rounded-lg border border-border bg-surface-raised p-1">
-            <button
+            {!hasToken && <button
               type="button"
               aria-pressed={appMode === "demo"}
               onClick={() => onToggleMode("demo")}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${appMode === "demo" ? "bg-emerald-500/20 text-emerald-300" : "text-gray-400 hover:text-gray-200"}`}
             >
               Demo Mode
-            </button>
+            </button>}
             <button
               type="button"
               aria-pressed={appMode === "live"}

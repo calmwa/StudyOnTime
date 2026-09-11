@@ -9,12 +9,13 @@ import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma"
 export async function GET(request: Request) {
   try {
     const userId = requireTenantUserId(request);
+    const deadline = Date.now() + 15_000;
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
       const userSetting = await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } });
       const token = userSetting?.encryptedCanvasToken ? decryptToken(userSetting.encryptedCanvasToken) : "";
       if (!token) return NextResponse.json({ error: "No Canvas API token configured" }, { status: 400 });
-      return NextResponse.json({ courses: await fetchCanvasCourses(token, userSetting?.canvasDomain || undefined) });
+      return NextResponse.json({ courses: await fetchCanvasCourses(token, userSetting?.canvasDomain || undefined, deadline) });
     }
     const db = getDb();
     ensureTenantUser(userId);
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     }
 
     const domain = userSetting?.canvas_domain || "https://uncc.instructure.com";
-    const courses = await fetchCanvasCourses(token, domain);
+    const courses = await fetchCanvasCourses(token, domain, deadline);
 
     return NextResponse.json({ courses });
   } catch (err: unknown) {

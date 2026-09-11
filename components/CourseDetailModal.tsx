@@ -1,6 +1,10 @@
 "use client";
 
+import { CoursePolicies } from "@/components/CoursePolicies";
+
 import { courseCodeLabel } from "@/lib/course-display";
+
+import { assignmentStatus, assignmentPointsLabel } from "@/lib/assignment-overview";
 
 import React, { useState, useEffect } from "react";
 import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award } from "lucide-react";
@@ -123,6 +127,8 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
+          {course.canvas_url && <a href={course.canvas_url} target="_blank" rel="noreferrer" className="text-sm text-blue-300 underline">Open course in Canvas</a>}
+          <CoursePolicies courseId={course.id} />
           {/* Top Grade Projections Banner */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Current Standing */}
@@ -301,6 +307,8 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                               )}
                               <span className={`font-medium truncate ${isGraded ? "text-gray-200" : "text-gray-400"}`}>
                                 {asg.name}
+                                <span className="ml-2 text-xs text-gray-500">{asg.due_at ? new Date(asg.due_at).toLocaleString() : "No due date"}</span>
+                                {assignmentStatus(asg) === "Overdue" && <span className="ml-2 text-rose-400">Overdue</span>}
                               </span>
                             </div>
 
@@ -313,7 +321,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-amber-400/90 font-sans px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
-                                  {asg.is_excused ? "Excused" : asg.is_submitted ? "Submitted — awaiting grade" : asg.omit_from_final_grade ? "Not counted toward grade" : `Pending (${asg.points_possible} pts)`}
+                                  {asg.is_excused ? "Excused" : asg.is_submitted ? "Submitted — awaiting grade" : asg.omit_from_final_grade ? "Not counted toward grade" : `Pending (${assignmentPointsLabel(asg)})`}
                                 </span>
                               )}
                             </div>

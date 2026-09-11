@@ -9,6 +9,7 @@ test("an unreachable MySQL server fails Canvas setup and dashboard requests safe
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const previous = { ...process.env };
+  const originalFetch = globalThis.fetch;
   Object.assign(process.env, {
     NODE_ENV: "test", AUTH_DEV_USER_ID: "",
     AUTH_SESSION_SECRET: "database-outage-fixture-session-secret-at-least-32",
@@ -29,9 +30,20 @@ test("an unreachable MySQL server fails Canvas setup and dashboard requests safe
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     assert.equal((await settings.GET(new Request("http://localhost/api/settings"))).status, 401);
+    let verificationRequests = 0;
+    globalThis.fetch = async (input) => {
+      assert.equal(String(input), "https://school.instructure.com/api/v1/users/self");
+      verificationRequests++;
+      return Response.json({ id: 123, name: "Fixture Student" });
+    };
+    const verification = await canvasTest.POST(request("POST", { token: "fixture-pat-never-save", domain: "https://school.instructure.com" }));
+    assert.equal(verification.status, 200, "new tokens must verify even when the database is unreachable");
+    assert.equal(verificationRequests, 1);
+    assert.equal((await canvasTest.POST(new Request("http://localhost/api/canvas/test", { method: "POST", body: JSON.stringify({ token: "fixture", domain: "https://school.instructure.com" }) }))).status, 401);
+    assert.equal(verificationRequests, 1, "unauthenticated requests must not reach Canvas");
     const responses = await Promise.all([
       settings.GET(request()), settings.POST(request("POST", { canvas_token: "fixture-pat-never-save" })),
-      canvasTest.POST(request("POST", { token: "fixture-pat-never-save", domain: "https://school.instructure.com" })),
+      canvasTest.POST(request("POST", {})),
       canvasCourses.GET(request()), sync.POST(request("POST", {})), courses.GET(request()),
       tasks.GET(request()), announcements.GET(request()),
     ]);
@@ -44,6 +56,7 @@ test("an unreachable MySQL server fails Canvas setup and dashboard requests safe
       assert.doesNotMatch(JSON.stringify(body), /prisma|executeRaw|fixture|pool connections|45028/i);
     }
   } finally {
+    globalThis.fetch = originalFetch;
     await prisma.$disconnect();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];

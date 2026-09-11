@@ -1,5 +1,6 @@
 "use client";
 
+import { assignmentStatus, assignmentPointsLabel } from "@/lib/assignment-overview";
 import { courseCodeLabel } from "@/lib/course-display";
 import { nextLocalMidnight, semesterWeekDates } from "@/lib/semester-weeks";
 
@@ -9,6 +10,7 @@ import { CourseData } from "./CourseCard";
 
 interface CrunchWeekHeatmapProps {
   courses: CourseData[];
+  onSelectAssignment: (id: string) => void;
 }
 
 interface WeekData {
@@ -22,6 +24,8 @@ interface WeekData {
     type: string;
     due_at: string;
     points: number;
+    pointsLabel: string;
+    status: string;
   }[];
   intensity: "low" | "medium" | "high" | "crunch";
   isCurrentWeek: boolean;
@@ -40,7 +44,7 @@ const isExcused = (assignment: unknown) => {
   return is_excused === true || is_excused === 1;
 };
 
-export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses }) => {
+export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, onSelectAssignment }) => {
   const [nowTime, setNowTime] = useState<number | null>(null);
 
   useEffect(() => {
@@ -118,6 +122,8 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
             type: a.assignment_type || "assignment",
             due_at: a.due_at,
             points: a.points_possible,
+            pointsLabel: assignmentPointsLabel(a),
+            status: assignmentStatus(a, new Date(nowTime || Date.now())),
           });
         }
       });
@@ -307,7 +313,10 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
           ) : (
             <div className="flex min-w-max gap-2">
               {activeWeekData.items.map((item) => (
-                <div
+                <button
+                  type="button"
+                  onClick={() => onSelectAssignment(item.id)}
+                  aria-label={`View assignment: ${item.name}`}
                   key={item.id}
                   className="flex h-24 w-[17rem] shrink-0 flex-col items-start justify-between gap-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs"
                   data-testid="semester-workload-assignment-card"
@@ -322,10 +331,10 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses })
                   <span className="w-full min-w-0 line-clamp-2 font-medium text-gray-200" title={item.name}>
                     {item.name}
                   </span>
-                  <span className="max-w-[4.5rem] shrink truncate text-[10px] font-semibold uppercase text-gray-400" title={item.type}>
-                    ({item.type})
+                  <span className="max-w-full shrink truncate text-[10px] font-semibold uppercase text-gray-400" title={`${item.pointsLabel} · ${item.status}`}>
+                    {item.pointsLabel} · {item.status}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           )}

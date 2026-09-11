@@ -12,15 +12,19 @@ export async function POST(req: Request) {
     let token = typeof body.token === "string" ? body.token.trim() : "";
     let domain = typeof body.domain === "string" ? body.domain.trim() : "";
     const userId = requireTenantUserId(req);
-    if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
-
-    // Fallback to database stored token if not provided in request
-    const db = isMysqlConfigured() ? null : getDb();
-    const row = isMysqlConfigured() ? await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } }) : db!.prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
-    if (!token) {
-      token = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) ? decryptToken(("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) as string) : "";
+    // Newly entered credentials can be verified without opening a database connection.
+    // Only saved-credential checks need the tenant's settings.
+    if (!token || !domain) {
+      if (isMysqlConfigured()) await ensurePrismaTenantUser(userId); else ensureTenantUser(userId);
+      const row = isMysqlConfigured()
+        ? await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } })
+        : getDb().prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
+      if (!token) {
+        const encrypted = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token);
+        token = encrypted ? decryptToken(encrypted) : "";
+      }
+      if (!domain) domain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain) || "";
     }
-    if (!domain) domain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain) || "";
 
     if (!token) {
       return NextResponse.json({ success: false, error: "Canvas API Token is required" }, { status: 400 });

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { encryptToken, maskToken } from "@/lib/crypto";
+import { removeDemoData } from "@/lib/demo-data";
 import { seedDemoDocuments } from "@/lib/seed";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
@@ -94,7 +95,8 @@ export async function POST(req: Request) {
 
     // Changing display mode must never replace or delete persisted tenant data.
     // Demo data is created only for a brand-new empty tenant by GET /api/courses.
-    if (appMode === "demo") seedDemoDocuments(userId);
+    if (encryptedToken) removeDemoData(userId);
+    else if (appMode === "demo" && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "")) seedDemoDocuments(userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);

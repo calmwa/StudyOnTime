@@ -183,7 +183,7 @@ function initSchema(db: Database.Database) {
   `);
 
   // 6. Study Tasks table (Tenant-scoped)
-  for (const column of ["is_excused INTEGER NOT NULL DEFAULT 0", "omit_from_final_grade INTEGER NOT NULL DEFAULT 0"]) {
+  for (const column of ["points_possible_known INTEGER NOT NULL DEFAULT 1", "is_excused INTEGER NOT NULL DEFAULT 0", "omit_from_final_grade INTEGER NOT NULL DEFAULT 0"]) {
     const name = column.split(" ")[0];
     const columns = db.prepare("PRAGMA table_info(assignments)").all() as { name: string }[];
     if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE assignments ADD COLUMN ${column}`);
