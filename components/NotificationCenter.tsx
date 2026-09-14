@@ -81,6 +81,17 @@ export function NotificationCenter({ refreshKey }: { refreshKey?: string | null 
     setLoading(true);
     let workerError: string | null = null;
     try {
+      // Show the stored inbox immediately; remote Canvas checks must not block settings.
+      const inbox = await requestJSON<NotificationResponse>("/api/notifications", { cache: "no-store", signal: controller.signal });
+      if (mountedRef.current && revision === revisionRef.current) {
+        setNotifications(inbox.notifications);
+        setUnreadCount(inbox.unreadCount);
+        setLastCheckedAt(inbox.lastCheckedAt);
+        setProcessingError(inbox.processingError);
+        if (!dirtyRef.current) setPreferences(inbox.preferences);
+        setPreferencesLoaded(true);
+        setLoadError(null);
+      }
       // Focus, sync and opening the panel can refresh the inbox, but never
       // trigger background processing more than once per minute in this tab.
       if (Date.now() - lastProcessAttemptRef.current >= 60_000) {
@@ -188,6 +199,8 @@ export function NotificationCenter({ refreshKey }: { refreshKey?: string | null 
       setPreferences(result.preferences);
       dirtyRef.current = false;
       setSaved(true);
+      lastProcessAttemptRef.current = 0;
+      void refresh();
     } catch (error) {
       if (mountedRef.current) setSaveError(error instanceof Error ? error.message : "Could not save notification preferences.");
     } finally {
@@ -242,7 +255,7 @@ export function NotificationCenter({ refreshKey }: { refreshKey?: string | null 
                   </div>
                   <label className="flex items-start justify-between gap-4 border-t border-border pt-4 text-sm text-gray-200"><span>Announcements<span className="mt-1 block text-xs text-gray-400">One notification for each new course announcement.</span></span><input role="switch" type="checkbox" checked={preferences.announcementsEnabled} onChange={event => editPreferences({ announcementsEnabled: event.target.checked })} className="mt-1 h-4 w-4 shrink-0 accent-emerald-500" /></label>
                 </fieldset>
-                <p className="text-xs leading-relaxed text-gray-400">Delivered in this app. New reminders are checked while the app is open, using the latest synced Canvas data. Delivery while the app is closed is not configured yet.</p>
+                <p className="text-xs leading-relaxed text-gray-400">Delivered in this app. New reminders are checked while the app is open, using synced announcements and a fresh Canvas submission check for assignment reminders. Delivery while the app is closed is not configured yet.</p>
                 {saveError && <p role="alert" className="text-sm text-red-300">{saveError}</p>}
                 <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={!preferencesLoaded || saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">{saving ? "Saving…" : "Save preferences"}</button>{saved && <span role="status" className="text-xs text-emerald-300">Preferences saved</span>}</div>
               </form>
@@ -253,10 +266,11 @@ export function NotificationCenter({ refreshKey }: { refreshKey?: string | null 
                 {processingError && <p role="alert" className="mt-3 text-xs text-amber-300">New notifications could not be checked: {processingError} We will retry automatically while this tab is open.</p>}
                 {readError && <p role="alert" className="mt-3 text-sm text-red-300">{readError}</p>}
                 {!preferencesLoaded && loading && <p role="status" className="py-6 text-center text-sm text-gray-400">Loading notifications…</p>}
-                {preferencesLoaded && notifications.length === 0 && <p className="py-6 text-center text-sm text-gray-400">No notifications yet. Turn on the updates you want above.</p>}
+                {preferencesLoaded && notifications.length === 0 && <p className="py-6 text-center text-sm text-gray-400">No notifications yet. Enabled reminders appear when an assignment enters your reminder window or a new announcement is synced.</p>}
+                <p className="mt-2 text-xs text-gray-500">Times use your local timezone. Showing the latest 100 notifications. Assignment reminders expire at the deadline; announcements remain for 30 days.</p>
                 <ul className="mt-3 space-y-2">{notifications.map(item => <li key={item.id} className={`min-w-0 rounded-xl border p-3 ${item.readAt ? "border-border bg-background/30" : "border-emerald-500/20 bg-emerald-500/5"}`}>
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{item.kind === "assignment_due" ? "Assignment reminder" : "Announcement"}{!item.readAt && <span className="ml-2 text-emerald-300">Unread</span>}</p><p className="mt-1 break-words text-sm font-medium text-gray-100">{item.title}</p></div>{!item.readAt && <button type="button" aria-label={`Mark ${item.title} as read`} title="Mark as read" disabled={markingRead !== null} onClick={() => void markRead(item.id)} className="shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-surface-hover hover:text-emerald-300 disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button>}</div>
-                  <p className="mt-2 whitespace-pre-line break-words text-xs leading-relaxed text-gray-400">{item.body}</p><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500"><time dateTime={item.createdAt}>{displayTime(item.createdAt) || "Time unavailable"}</time>{(item.href.startsWith("#") || (item.href.startsWith("/") && !item.href.startsWith("//"))) && <a href={item.href} onClick={() => setOpen(false)} className="text-emerald-300 underline-offset-2 hover:underline">View {item.kind === "assignment_due" ? "assignment" : "announcement"}</a>}</div>
+                  <p className="mt-2 whitespace-pre-line break-words text-xs leading-relaxed text-gray-400">{item.body.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, value => displayTime(value) || value)}</p><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500"><time dateTime={item.createdAt}>{displayTime(item.createdAt) || "Time unavailable"}</time>{(item.href.startsWith("#") || (item.href.startsWith("/") && !item.href.startsWith("//"))) && <a href={item.href} onClick={() => setOpen(false)} className="text-emerald-300 underline-offset-2 hover:underline">View {item.kind === "assignment_due" ? "assignment" : "announcement"}</a>}</div>
                 </li>)}</ul>
                 {displayTime(lastCheckedAt) && <p className="mt-4 text-[11px] text-gray-500">Last checked: {displayTime(lastCheckedAt)}</p>}
               </section>

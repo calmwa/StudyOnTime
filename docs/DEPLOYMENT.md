@@ -1,4 +1,6 @@
-# Production deployment
+# Canvas CoursePilot production deployment
+
+For the complete ordered setup, follow [the Vercel launch guide](./VERCEL-LAUNCH.md).
 
 Import the GitHub repository into Vercel as a Next.js project. The repository already specifies `npm ci` and `npm run build`. Select Node.js 22 to match package.json.
 
@@ -18,3 +20,13 @@ Run `npm run check:deployment` with production settings. Run `npm run db:deploy`
 Verify connections using `npm run check:database -- --production` and `npm run check:services -- --production`. The service check uploads and removes a disposable object and calls the AI provider. After deploying, test real Clerk sign-in, Canvas sync, assignment descriptions/deadlines/points, uploads, and AI. Local fixture tests do not verify live credentials or institution access.
 
 Assignment overview works without an AI key: it extracts requirements from synced Canvas instructions. Time estimates are rough estimates by assignment type. Grade percentages use currently available assignment points and group weights, excluding excused and omitted work; drop rules and future assignments can change them. Zero-point work is shown explicitly and may be extra credit.
+
+## In-app notifications
+
+The bell now uses authenticated inbox, preferences, read-state, and processing endpoints under `/api/notifications`. Apply the existing Prisma migrations before deploying; `notification_preferences` and `notifications` are required. The local SQLite schema creates them automatically.
+
+Notifications are opt-in through the bell's preferences. Assignment reminders support a 5-minute to 7-day lead time, optional repeats, and stop at the due date. Connected accounts recheck Canvas submission status before a reminder is created; a failed check produces an inbox warning and retries on the next minute. Announcements notify only for posts newer than the time announcements were enabled and must first be synced into the app. Old announcements are not replayed when enabling the feature.
+
+Processing is per-account, at most once per minute during normal polling, with leases and deterministic IDs to prevent duplicate notifications across tabs. Assignment links open the assignment overview. The inbox displays the latest 100 active notifications; reminders expire at their deadline and announcement notifications after 30 days.
+
+Delivery is in-app while a visible tab is open. It does not send email, request browser push permission, or deliver while the app is closed. No external scheduler is configured for this feature.

@@ -20,7 +20,7 @@ export class AuthenticationError extends Error {
 
 function secret(): string {
   const value = process.env.AUTH_SESSION_SECRET;
-  if (value && value.length >= 32) return value;
+  if (value && value.length >= 32 && !(process.env.NODE_ENV === "production" && /local-demo-|local-development-|uncc-academic-copilot-dev-secret/i.test(value))) return value;
   if (process.env.NODE_ENV === "production") {
     throw new AuthenticationError("AUTH_SESSION_SECRET is not configured");
   }
@@ -47,6 +47,7 @@ export function createSessionToken(session: Session): string {
 
 export function verifySessionToken(token: string): Session | null {
   try {
+    if (token.length > 8192) return null;
     const [payload, signature, extra] = token.split(".");
     if (extra !== undefined) return null;
     if (!payload || !signature) return null;
@@ -56,7 +57,8 @@ export function verifySessionToken(token: string): Session | null {
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
     const parsed = JSON.parse(decode(payload)) as Session;
     if (!parsed || typeof parsed.userId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(parsed.userId)) return null;
-    if (parsed.expiresAt && parsed.expiresAt <= Math.floor(Date.now() / 1000)) return null;
+    if (parsed.expiresAt !== undefined && (!Number.isSafeInteger(parsed.expiresAt) || parsed.expiresAt <= Math.floor(Date.now() / 1000))) return null;
+    if (process.env.NODE_ENV === "production" && parsed.expiresAt === undefined) return null;
     return parsed;
   } catch {
     return null;
@@ -80,13 +82,27 @@ export function getSession(request: Request): Session | null {
   return devUser ? { userId: devUser } : null;
 }
 
+export class RequestOriginError extends Error {}
+
 export function requireTenantUserId(request: Request): string {
   const session = getSession(request);
   if (!session) throw new AuthenticationError();
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
+    const origin = request.headers.get("origin");
+    const site = request.headers.get("sec-fetch-site");
+    const url = new URL(request.url);
+    // Next may reconstruct request.url using localhost. Host is the browser's
+    // actual destination; do not trust a caller-supplied X-Forwarded-Host.
+    const expectedOrigin = `${url.protocol}//${request.headers.get("host") || url.host}`;
+    if (site === "cross-site" || (origin !== null && origin !== expectedOrigin)) {
+      throw new RequestOriginError("Cross-origin changes are not allowed.");
+    }
+  }
   return session.userId;
 }
 
 export function authErrorResponse(error: unknown): Response | null {
+  if (error instanceof RequestOriginError) return Response.json({ error: error.message }, { status: 403, headers: { "Cache-Control": "no-store" } });
   return error instanceof AuthenticationError
     ? Response.json({ error: error.message }, { status: 401, headers: { "Cache-Control": "no-store" } })
     : null;

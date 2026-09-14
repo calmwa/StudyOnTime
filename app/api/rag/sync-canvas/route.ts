@@ -1,3 +1,4 @@
+import { readBoundedResponse } from "@/lib/bounded-response";
 import { requestBudgetResponse } from "@/lib/request-budget";
 import { storeDocument } from "@/lib/storage";
 import { NextResponse } from "next/server";
@@ -31,14 +32,14 @@ export async function POST(request: Request) {
         try {
           const fileUrl = new URL(file.url); const domain = normalizeCanvasDomain(setting?.canvasDomain); if (fileUrl.origin !== domain) throw new Error("Canvas file URL is outside the configured Canvas origin");
           const response = await fetch(fileUrl, { headers: { Authorization: `Bearer ${token}`, Accept: "*/*" }, redirect: "error", signal: AbortSignal.timeout(30_000) }); if (!response.ok) throw new Error(`download returned ${response.status}`);
-          const buffer = Buffer.from(await response.arrayBuffer()); if (buffer.byteLength > MAX_FILE_BYTES) { results.push({ file_name: file.display_name, status: "skipped", reason: "file exceeds 15 MB limit" }); continue; }
+          const buffer = await readBoundedResponse(response, MAX_FILE_BYTES); if (buffer.byteLength > MAX_FILE_BYTES) { results.push({ file_name: file.display_name, status: "skipped", reason: "file exceeds 15 MB limit" }); continue; }
           const { text, format } = await extractDocumentText(buffer, file.display_name, file.content_type); const content = text.trim(); if (content.length < 20) { results.push({ file_name: file.display_name, status: "skipped", reason: "no usable text" }); continue; }
           const hash = createHash("sha256").update(buffer).digest("hex"); const documentId = `doc-${createHash("sha256").update(userId + ":" + course.id + ":" + hash).digest("hex")}`; const fileName = file.display_name.slice(0, 255); const contentType = file.content_type || `application/${format}`;
           const storedPath = await storeDocument(userId, documentId, buffer, contentType);
       await prisma.document.upsert({ where: { id: documentId }, update: { storedPath, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength, canvasFileId: file.id }, create: { storedPath, id: documentId, userId, courseId: course.id, canvasFileId: file.id, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength } });
           const chunks = chunkText(content); await prisma.$transaction(async (tx) => { await tx.documentChunk.deleteMany({ where: { documentId, userId } }); if (chunks.length) await tx.documentChunk.createMany({ data: chunks.map((chunk, index) => ({ id: `${documentId}-${index}`, userId, documentId, courseId: course.id, chunkIndex: index, content: chunk, tokenCount: chunk.split(/\s+/).length })) }); });
           results.push({ file_name: file.display_name, status: "indexed", chunks: chunks.length });
-        } catch (error) { results.push({ file_name: file.display_name, status: "error", reason: error instanceof Error ? error.message : "processing failed" }); }
+        } catch (error) { results.push({ file_name: file.display_name, status: "error", reason: "File processing failed; check its size and format." }); }
       }
       return NextResponse.json({ success: true, course_id: course.id, discovered: files.length, indexed: results.filter((result) => result.status === "indexed").length, results });
     }
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
         if (fileUrl.origin !== domain) throw new Error("Canvas file URL is outside the configured Canvas origin");
         const response = await fetch(fileUrl, { headers: { Authorization: `Bearer ${token}`, Accept: "*/*" }, redirect: "error", signal: AbortSignal.timeout(30_000) });
         if (!response.ok) throw new Error(`download returned ${response.status}`);
-        const buffer = Buffer.from(await response.arrayBuffer());
+        const buffer = await readBoundedResponse(response, MAX_FILE_BYTES);
         if (buffer.byteLength > MAX_FILE_BYTES) { results.push({ file_name: file.display_name, status: "skipped", reason: "file exceeds 15 MB limit" }); continue; }
         const { text, format } = await extractDocumentText(buffer, file.display_name, file.content_type);
         const content = text.trim();
@@ -74,13 +75,13 @@ export async function POST(request: Request) {
         tx();
         results.push({ file_name: file.display_name, status: "indexed", chunks: chunks.length });
       } catch (error) {
-        results.push({ file_name: file.display_name, status: "error", reason: error instanceof Error ? error.message : "processing failed" });
+        results.push({ file_name: file.display_name, status: "error", reason: "File processing failed; check its size and format." });
       }
     }
     return NextResponse.json({ success: true, course_id: course.id, discovered: files.length, indexed: results.filter((result) => result.status === "indexed").length, results });
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Canvas document sync failed" }, { status: 500 });
+    return NextResponse.json({ error: "Canvas document sync failed" }, { status: 500 });
   }
 }

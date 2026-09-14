@@ -13,16 +13,21 @@ function provider(): AIProvider {
 
 function boundedMessages(messages: AIMessage[]): AIMessage[] {
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 30) throw new Error("messages must contain 1-30 items");
+  let total = 0;
   return messages.map((message) => {
     if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim() || message.content.length > 20_000) {
       throw new Error("Each message must have a valid role and non-empty content under 20,000 characters");
     }
+    total += message.content.length;
+    if (total > 100_000) throw new Error("Conversation exceeds 100,000 characters");
     return { role: message.role, content: message.content.trim() };
   });
 }
 
 export async function generateAIResponse(messages: AIMessage[], requestedProvider?: AIProvider): Promise<{ provider: AIProvider; text: string }> {
-  const selected = requestedProvider || provider();
+  const configured = provider();
+  if (requestedProvider && requestedProvider !== configured) throw new AIConfigurationError("The requested AI provider is not enabled");
+  const selected = configured;
   const safeMessages = boundedMessages(messages);
   if (selected === "gemini") return generateGemini(safeMessages);
   return generateOllama(safeMessages);
@@ -34,8 +39,8 @@ async function generateGemini(messages: AIMessage[]): Promise<{ provider: AIProv
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const contents = messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const system = messages.find((m) => m.role === "system")?.content;
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents }),
     signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   });

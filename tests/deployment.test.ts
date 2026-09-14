@@ -40,3 +40,10 @@ test("deployment checks reject unsupported AI providers and local development se
   assert.ok(failures.includes("DATABASE_URL must reference hosted MySQL"));
   assert.ok(failures.includes("STORAGE_PROVIDER must be s3"));
 });
+
+test("deployment rejects known local signing/encryption secrets and demo mode", () => {
+  assert.match(validateDeployment({ ...productionEnv(), LOCAL_DEV_MODE: "demo" }).join(" "), /Remove LOCAL_DEV_MODE/);
+  for (const name of ["AUTH_SESSION_SECRET", "ENCRYPTION_SECRET", "CRON_SECRET", "JOB_WORKER_SECRET"]) {
+    assert.match(validateDeployment({ ...productionEnv(), [name]: "local-demo-secret-never-use-in-production" }).join(" "), /known development secret/);
+  }
+});

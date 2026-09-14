@@ -6,7 +6,7 @@ import path from "node:path";
 
 test("Canvas sync persists points-mode totals, excused work, and explicit grade withdrawal", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "canvas-grades-"));
-  Object.assign(process.env, { NODE_ENV: "test", DATABASE_URL: "", SQLITE_PATH: path.join(dir, "test.sqlite"), AUTH_DEV_USER_ID: "" });
+  Object.assign(process.env, { CANVAS_ALLOWED_HOSTS: "canvas.example.edu", NODE_ENV: "test", DATABASE_URL: "", SQLITE_PATH: path.join(dir, "test.sqlite"), AUTH_DEV_USER_ID: "" });
   const { getDb, ensureTenantUser } = await import("../../lib/db");
   const { createSessionToken } = await import("../../lib/auth");
   const { syncCanvasToDatabase } = await import("../../lib/canvas");

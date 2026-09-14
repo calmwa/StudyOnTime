@@ -109,7 +109,7 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
     const isPastWeek = nowTime !== null && nowTime >= weekEnd.getTime();
 
     // Find all assignments in this week
-    const weekItems: any[] = [];
+    const weekItems: WeekData["items"] = [];
     courses.forEach((c) => {
       c.assignments?.forEach((a: any) => {
         const due = parseDueDate(a.due_at);
@@ -128,6 +128,8 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
         }
       });
     });
+
+    weekItems.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
     // Compute intensity
     const hasExam = weekItems.some((item) => item.type === "exam");
@@ -283,55 +285,36 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
         </div>
 
         <div
-          aria-describedby="semester-workload-assignment-scroll-hint"
           aria-label={`Week ${activeWeekData.weekNum} scheduled deliverables`}
-          className="w-full overflow-x-auto overscroll-x-contain pb-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          className="w-full min-w-0"
           data-testid="semester-workload-assignment-strip"
           role="region"
-          tabIndex={0}
-          onKeyDown={(event) => {
-            const scrollAmount = 272;
-            if (event.key === "ArrowLeft") {
-              event.currentTarget.scrollBy({ left: -scrollAmount });
-            } else if (event.key === "ArrowRight") {
-              event.currentTarget.scrollBy({ left: scrollAmount });
-            } else if (event.key === "Home") {
-              event.currentTarget.scrollTo({ left: 0 });
-            } else if (event.key === "End") {
-              event.currentTarget.scrollTo({ left: event.currentTarget.scrollWidth });
-            } else {
-              return;
-            }
-            event.preventDefault();
-          }}
         >
-          <p id="semester-workload-assignment-scroll-hint" className="sr-only">
-            Scheduled deliverable cards. Use the left and right arrow keys to scroll the list.
-          </p>
           {activeWeekData.items.length === 0 ? (
             <span className="text-xs text-gray-500">No major exams or deliverables this week.</span>
           ) : (
-            <div className="flex min-w-max gap-2">
+            <div className="flex flex-col gap-2">
               {activeWeekData.items.map((item) => (
                 <button
                   type="button"
                   onClick={() => onSelectAssignment(item.id)}
                   aria-label={`View assignment: ${item.name}`}
                   key={item.id}
-                  className="flex h-24 w-[17rem] shrink-0 flex-col items-start justify-between gap-1 rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs"
+                  className="flex w-full min-w-0 flex-col items-start gap-2 rounded-lg border border-border bg-surface-raised px-4 py-3 text-left text-xs hover:bg-surface-hover focus-visible:outline focus-visible:outline-emerald-400"
                   data-testid="semester-workload-assignment-card"
                 >
                   <span
-                    className="w-full truncate font-bold text-[10px]"
+                    className="w-full break-words font-bold text-[10px]"
                     style={{ color: item.courseColor }}
                     title={item.courseCode}
                   >
                     {courseCodeLabel(item.courseCode)}
                   </span>
-                  <span className="w-full min-w-0 line-clamp-2 font-medium text-gray-200" title={item.name}>
+                  <span className="w-full min-w-0 break-words text-sm font-medium text-gray-200" title={item.name}>
                     {item.name}
                   </span>
-                  <span className="max-w-full shrink truncate text-[10px] font-semibold uppercase text-gray-400" title={`${item.pointsLabel} · ${item.status}`}>
+                  <time dateTime={item.due_at} className="text-xs text-gray-300">Due {new Date(item.due_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>
+                  <span className={`text-[10px] font-semibold uppercase ${item.status === "Overdue" ? "text-rose-300" : "text-gray-400"}`} title={`${item.pointsLabel} · ${item.status}`}>
                     {item.pointsLabel} · {item.status}
                   </span>
                 </button>

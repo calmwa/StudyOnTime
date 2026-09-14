@@ -1,6 +1,6 @@
 "use client";
 
-import { courseCodeLabel } from "@/lib/course-display";
+import { courseTitleLabel, courseCodeLabel } from "@/lib/course-display";
 
 import React from "react";
 import { Flame, Play, CheckCircle2 } from "lucide-react";
@@ -9,7 +9,7 @@ import { categoryPriorityWeight, isActionableAssignment } from "@/lib/assignment
 
 interface NextBestActionCardProps {
   courses: CourseData[];
-  onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number) => void;
+  onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number, assignmentId: string) => void;
 }
 
 interface PrioritizedAction {
@@ -18,6 +18,7 @@ interface PrioritizedAction {
   courseColor: string;
   courseId: string;
   assignmentName: string;
+  assignmentId: string;
   categoryWeight: number;
   categoryWeightBasis: "group" | "points";
   daysRemaining: number;
@@ -51,6 +52,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
                 courseColor: c.color,
                 courseId: c.id,
                 assignmentName: a.name,
+                assignmentId: a.id,
                 categoryWeight: categoryPriority.percent,
                 categoryWeightBasis: categoryPriority.basis,
                 daysRemaining: Math.ceil(daysRemaining),
@@ -122,7 +124,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
             {courseCodeLabel(bestAction.courseCode)}
           </span>
           <span className="text-[11px] font-semibold text-gray-400 truncate">
-            {bestAction.courseName}
+            {courseTitleLabel(bestAction.courseName, bestAction.courseCode)}
           </span>
         </div>
         <h4 className="text-sm font-black text-white truncate group-hover:text-amber-300 transition-colors">
@@ -141,7 +143,7 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
       <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between">
         <span className="text-[11px] text-gray-400">High exam/homework weight</span>
         <button
-          onClick={() => onStartFocus(bestAction!.assignmentName, bestAction!.courseCode, bestAction!.courseId, 50)}
+          onClick={() => onStartFocus(bestAction!.assignmentName, bestAction!.courseCode, bestAction!.courseId, 50, bestAction!.assignmentId)}
           className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shadow-md shadow-amber-950 transition-transform active:scale-95 cursor-pointer"
         >
           <Play className="w-3 h-3 fill-black" />

@@ -26,6 +26,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return Response.json({ error: error instanceof Error ? error.message : "Document retrieval failed" }, { status: 500 });
+    return Response.json({ error: "Document retrieval failed" }, { status: 500 });
   }
 }

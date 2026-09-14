@@ -1,3 +1,4 @@
+import { CanvasConfigurationError, normalizeCanvasDomain } from "@/lib/canvas";
 import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
@@ -39,9 +40,10 @@ export async function GET(request: Request) {
       token_preview: tokenPreview,
     });
   } catch (err: any) {
+    if (err instanceof CanvasConfigurationError) return NextResponse.json({ error: err.message }, { status: 400 });
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }
 
@@ -52,11 +54,13 @@ export async function POST(req: Request) {
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
       const existing = await prisma.userSettings.findUnique({ where: { userId } });
+      const canvasDomain = normalizeCanvasDomain(typeof body.canvas_domain === "string" && body.canvas_domain.trim() ? body.canvas_domain : existing?.canvasDomain || undefined);
+      if (existing?.encryptedCanvasToken && canvasDomain !== normalizeCanvasDomain(existing.canvasDomain || undefined) && !(typeof body.canvas_token === "string" && body.canvas_token.trim())) return NextResponse.json({ error: "Enter a new Canvas token when changing schools." }, { status: 400 });
       const requestedMode = body.app_mode;
       if (requestedMode !== undefined && requestedMode !== "demo" && requestedMode !== "live") return NextResponse.json({ error: "app_mode must be either 'demo' or 'live'" }, { status: 400 });
       if (body.canvas_token !== undefined && typeof body.canvas_token !== "string") return NextResponse.json({ error: "canvas_token must be a string" }, { status: 400 });
       const encryptedToken = typeof body.canvas_token === "string" && body.canvas_token.trim() ? encryptToken(body.canvas_token.trim()) : existing?.encryptedCanvasToken || null;
-      await prisma.userSettings.upsert({ where: { userId }, update: { appMode: requestedMode ?? existing?.appMode ?? "demo", canvasDomain: typeof body.canvas_domain === "string" && body.canvas_domain.trim() ? body.canvas_domain.trim() : existing?.canvasDomain || "https://uncc.instructure.com", encryptedCanvasToken: encryptedToken }, create: { userId, appMode: requestedMode ?? "demo", canvasDomain: body.canvas_domain || "https://uncc.instructure.com", encryptedCanvasToken: encryptedToken } });
+      await prisma.userSettings.upsert({ where: { userId }, update: { appMode: requestedMode ?? existing?.appMode ?? "demo", canvasDomain, encryptedCanvasToken: encryptedToken }, create: { userId, appMode: requestedMode ?? "demo", canvasDomain, encryptedCanvasToken: encryptedToken } });
       return NextResponse.json({ success: true });
     }
     const db = getDb();
@@ -70,9 +74,8 @@ export async function POST(req: Request) {
     }
 
     const appMode = requestedMode ?? existing?.app_mode ?? "demo";
-    const canvasDomain = typeof body.canvas_domain === "string" && body.canvas_domain.trim()
-      ? body.canvas_domain.trim()
-      : existing?.canvas_domain || "https://uncc.instructure.com";
+    const canvasDomain = normalizeCanvasDomain(typeof body.canvas_domain === "string" && body.canvas_domain.trim() ? body.canvas_domain : existing?.canvas_domain || undefined);
+    if (existing?.encrypted_canvas_token && canvasDomain !== normalizeCanvasDomain(existing.canvas_domain || undefined) && !(typeof body.canvas_token === "string" && body.canvas_token.trim())) return NextResponse.json({ error: "Enter a new Canvas token when changing schools." }, { status: 400 });
     let encryptedToken = existing?.encrypted_canvas_token || "";
 
     if (body.canvas_token !== undefined && typeof body.canvas_token !== "string") {
@@ -99,8 +102,9 @@ export async function POST(req: Request) {
     else if (appMode === "demo" && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "")) seedDemoDocuments(userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
+    if (err instanceof CanvasConfigurationError) return NextResponse.json({ error: err.message }, { status: 400 });
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }

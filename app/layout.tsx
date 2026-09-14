@@ -3,7 +3,7 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 
 export const metadata: Metadata = {
-  title: "Academic Copilot | Plan, Focus, Learn",
+  title: "Canvas CoursePilot | Plan, Focus, Learn",
   description: "Plan study sessions, track course grades and deadlines, and learn from your own Canvas course material.",
 };
 

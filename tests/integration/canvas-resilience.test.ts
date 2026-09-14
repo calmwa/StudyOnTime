@@ -6,7 +6,7 @@ import path from "node:path";
 
 test("Canvas partial responses, retries, rollback, omitted grades and large courses", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "canvas-resilience-"));
-  Object.assign(process.env, { NODE_ENV: "test", DATABASE_URL: "", SQLITE_PATH: path.join(dir, "test.sqlite") });
+  Object.assign(process.env, { CANVAS_ALLOWED_HOSTS: "canvas.example.edu", NODE_ENV: "test", DATABASE_URL: "", SQLITE_PATH: path.join(dir, "test.sqlite") });
   const { getDb, ensureTenantUser } = await import("../../lib/db");
   const { syncCanvasToDatabase, fetchCanvasCourses, CanvasApiError } = await import("../../lib/canvas");
   const db = getDb(); const user = "canvas-resilience-user";

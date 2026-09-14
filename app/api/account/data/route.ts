@@ -31,6 +31,6 @@ export async function DELETE(request: Request) {
     }
     return Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return authErrorResponse(error) || Response.json({ error: error instanceof Error ? error.message : "Deletion failed" }, { status: 409 });
+    return authErrorResponse(error) || Response.json({ error: "Deletion failed" }, { status: 409 });
   }
 }

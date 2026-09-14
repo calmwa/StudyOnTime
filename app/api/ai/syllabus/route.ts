@@ -51,6 +51,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Syllabus extraction failed" }, { status: 500 });
+    return NextResponse.json({ error: "Syllabus extraction failed" }, { status: 500 });
   }
 }

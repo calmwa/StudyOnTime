@@ -47,37 +47,43 @@ test("past weeks stay selectable and advance automatically at the next local wee
   await expect(page.getByTestId("semester-workload-assignment-card").first()).toBeVisible();
 });
 
-test("semester workload keeps its heatmap grid and scrolls fixed assignment cards", async ({ page }) => {
+test("weekly deliverables stack fully expanded in due-date order on mobile and desktop", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-09-14T12:00:00-04:00") });
+  await page.route("**/api/courses", async route => {
+    const response = await route.fetch(); const data = await response.json();
+    data.courses.forEach((course: any) => { course.assignments = []; });
+    data.courses[0].assignments = [19, 15, 17, 14, 18, 16].map(day => ({
+      id: `stack-${day}`, name: `Deliverable ${day}: ${"Assignment requirements ".repeat(6)}`,
+      due_at: `2026-09-${day}T18:00:00-04:00`, points_possible: 10,
+      is_graded: false, is_submitted: false, assignment_type: "assignment",
+    }));
+    await route.fulfill({ response, json: data });
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
-
   const heatmap = page.getByTestId("semester-workload-heatmap");
-  await expect(heatmap).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
-  await expect.poll(() => page.locator("#workload").evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   await expect(heatmap.locator("button")).toHaveCount(16);
-  const heatmapRows = await heatmap.locator("button").evaluateAll((buttons) => buttons.slice(0, 9).map((button) => (button as HTMLElement).offsetTop));
+  const heatmapRows = await heatmap.locator("button").evaluateAll(buttons => buttons.slice(0, 9).map(button => (button as HTMLElement).offsetTop));
   expect(heatmapRows[0]).toBe(heatmapRows[7]);
   expect(heatmapRows[8]).toBeGreaterThan(heatmapRows[0]);
-
-  const populatedWeekIndex = await heatmap.locator("button").evaluateAll((buttons) => {
-    const counts = buttons.map(button => Number(button.querySelector("div > span")?.textContent));
-    return counts.indexOf(Math.max(...counts));
-  });
-  expect(populatedWeekIndex).toBeGreaterThanOrEqual(0);
-  await heatmap.locator("button").nth(populatedWeekIndex).click();
-
-  const assignmentStrip = page.getByTestId("semester-workload-assignment-strip");
-  const assignmentCard = assignmentStrip.getByTestId("semester-workload-assignment-card").first();
-  await expect(assignmentCard).toBeVisible();
-  await expect(assignmentCard).toHaveCSS("width", "272px");
-  expect(await assignmentStrip.getByTestId("semester-workload-assignment-card").count()).toBeGreaterThan(1);
-  const tops = await assignmentStrip.getByTestId("semester-workload-assignment-card").evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
-  expect(new Set(tops).size).toBe(1);
-  await expect.poll(() => assignmentStrip.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
-
-  await assignmentStrip.focus();
-  await page.keyboard.press("End");
-  await expect.poll(() => assignmentStrip.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  const list = page.getByTestId("semester-workload-assignment-strip");
+  const cards = list.getByTestId("semester-workload-assignment-card");
+  await expect(list).toHaveAccessibleName("Week 5 scheduled deliverables");
+  await expect(cards).toHaveCount(6);
+  expect(await cards.locator("time").evaluateAll(items => items.map(item => item.getAttribute("datetime")))).toEqual([14, 15, 16, 17, 18, 19].map(day => `2026-09-${day}T18:00:00-04:00`));
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await cards.evaluateAll(items => items.map(item => { const rect = item.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, clipped: item.scrollHeight > item.clientHeight }; }));
+    for (let i = 0; i < bounds.length; i++) {
+      expect(bounds[i].clipped).toBe(false);
+      expect(bounds[i].left).toBe(bounds[0].left);
+      expect(bounds[i].width).toBe(bounds[0].width);
+      if (i > 0) expect(bounds[i].top).toBeGreaterThanOrEqual(bounds[i - 1].bottom);
+    }
+    expect(await list.evaluate(element => element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await cards.last().click();
+  await expect(page.getByRole("dialog")).toContainText("Deliverable 19:");
 });

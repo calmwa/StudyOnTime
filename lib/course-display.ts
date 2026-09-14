@@ -14,3 +14,8 @@ export function dueDateLabel(value: string, now = new Date()): string {
   const days = Math.round((day(due) - day(now)) / 86_400_000);
   return days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `In ${days} days`;
 }
+
+/** SIS-generated names are identifiers; use the readable code without inventing a title. */
+export function courseTitleLabel(name: string, code: string): string {
+  return /^20\d{4}[-\s:]/.test(name) ? courseCodeLabel(code) : name;
+}

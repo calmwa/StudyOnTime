@@ -7,7 +7,7 @@ const ENCRYPTION_SECRET = configuredSecret || DEFAULT_SECRET;
 
 // Derive a 32-byte key using SHA-256 from the configured secret
 function getEncryptionKey(): Buffer {
-  if (process.env.NODE_ENV === "production" && (!configuredSecret || configuredSecret.length < 32)) {
+  if (process.env.NODE_ENV === "production" && (!configuredSecret || configuredSecret.length < 32 || /local-demo-|local-development-|uncc-academic-copilot-dev-secret/i.test(configuredSecret))) {
     throw new Error("ENCRYPTION_SECRET must be configured with at least 32 random characters in production");
   }
   return crypto.createHash("sha256").update(ENCRYPTION_SECRET).digest();
@@ -41,7 +41,7 @@ export function decryptToken(encryptedString: string): string {
   // If the string is not in iv:authTag:encrypted format (e.g. legacy plain tokens during migration), return as-is
   const parts = encryptedString.split(":");
   if (parts.length !== 3) {
-    return encryptedString;
+    return process.env.NODE_ENV === "production" ? "" : encryptedString;
   }
 
   try {
@@ -58,7 +58,7 @@ export function decryptToken(encryptedString: string): string {
 
     return decrypted;
   } catch (err) {
-    console.error("Failed to decrypt token:", err);
+    console.error("Failed to decrypt stored Canvas token");
     return "";
   }
 }

@@ -17,6 +17,6 @@ export async function GET(request: Request) {
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Document listing failed" }, { status: 500 });
+    return NextResponse.json({ error: "Document listing failed" }, { status: 500 });
   }
 }

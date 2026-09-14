@@ -12,7 +12,8 @@ interface MetricCardsProps {
   completedTasksCount: number;
   totalTasksCount: number;
   urgentCount: number;
-  onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number) => void;
+  onOpenUrgent: () => void;
+  onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number, assignmentId: string) => void;
 }
 
 export const MetricCards: React.FC<MetricCardsProps> = ({
@@ -22,6 +23,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
   completedTasksCount,
   totalTasksCount,
   urgentCount,
+  onOpenUrgent,
   onStartFocus,
 }) => {
   const hours = Math.floor(todayPlannedMinutes / 60);
@@ -58,7 +60,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
       </div>
 
       {/* 3. Urgent Deadlines (< 48 hrs) */}
-      <div className={`glass-panel rounded-xl p-4 border flex flex-col justify-between relative overflow-hidden group ${
+      <button type="button" onClick={onOpenUrgent} aria-haspopup="dialog" aria-label={`Urgent Deliverables: ${urgentCount} assignments`} className={`glass-panel rounded-xl p-4 border text-left flex flex-col justify-between relative overflow-hidden group hover:border-amber-400 focus-visible:outline focus-visible:outline-emerald-400 ${
         urgentCount > 0 ? "border-amber-500/40 bg-amber-500/[0.03]" : "border-border"
       }`}>
         <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-all" />
@@ -68,12 +70,12 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
         </div>
         <div className="flex items-baseline space-x-2">
           <span className="text-3xl font-extrabold text-white tracking-tight">{urgentCount}</span>
-          <span className="text-xs text-gray-400">due in &lt; 48 hrs</span>
+          <span className="text-xs text-gray-400">overdue or due within 48 hrs</span>
         </div>
         <div className="mt-2 text-xs font-medium text-amber-400">
-          {urgentCount > 0 ? "⚠️ Requires immediate focus" : "All deliverables on schedule"}
+          {urgentCount > 0 ? "View all urgent assignments →" : "No outstanding deadlines within 48 hours"}
         </div>
-      </div>
+      </button>
     </div>
   );
 };

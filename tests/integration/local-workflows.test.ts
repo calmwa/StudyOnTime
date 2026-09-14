@@ -41,6 +41,16 @@ test("local uploads, quizzes, task updates, and deletion preserve tenant boundar
     assert.equal(result.provider, "fallback");
     assert.equal(result.quiz.questions[0].source, 1);
     assert.equal((await quiz.POST(request(a, "POST", { course_id: "test-course", topic: "unrelated topic" }))).status, 422);
+    db.prepare("INSERT INTO courses (id, user_id, code, name) VALUES (?, ?, ?, ?)").run("other-course", b, "OTHER", "Other account");
+    db.prepare("INSERT INTO assignments (id, user_id, course_id, name) VALUES (?, ?, ?, ?)").run("own-assignment", a, "test-course", "Algorithms practice");
+    db.prepare("INSERT INTO assignments (id, user_id, course_id, name) VALUES (?, ?, ?, ?)").run("other-assignment", b, "other-course", "Private work");
+    assert.equal((await tasks.POST(request(a, "POST", { course_id: "test-course", assignment_id: "other-assignment", title: "Wrong account" }))).status, 404);
+    assert.equal((await tasks.POST(request(a, "POST", { course_id: "test-course", assignment_id: "missing", title: "Unknown assignment" }))).status, 404);
+    const linkedResponse = await tasks.POST(request(a, "POST", { course_id: "test-course", assignment_id: "own-assignment", title: "Work on: Algorithms practice" }));
+    assert.equal(linkedResponse.status, 200);
+    const linked = await linkedResponse.json();
+    const reloaded = await (await tasks.GET(request(a, "GET"))).json();
+    assert.equal(reloaded.tasks.find((task: any) => task.id === linked.id).assignment_id, "own-assignment");
     const created = await (await tasks.POST(request(a, "POST", { course_id: "test-course", title: "Review algorithms", planned_minutes: 25 }))).json();
     assert.equal((await tasks.PATCH(request(b, "PATCH", { id: created.id, is_completed: true }))).status, 404);
     assert.equal((await tasks.PATCH(request(a, "PATCH", { id: created.id, is_completed: true, actual_minutes: -1 }))).status, 400);

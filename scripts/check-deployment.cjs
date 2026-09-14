@@ -15,6 +15,10 @@ function validateDeployment(env) {
     if (database.protocol !== 'mysql:' || /^(localhost|127\.|\[::1\])/.test(database.hostname)) failures.push('DATABASE_URL must reference hosted MySQL');
     if (database.searchParams.get('sslaccept') !== 'strict') failures.push('DATABASE_URL must require verified TLS with sslaccept=strict');
   } catch { failures.push('DATABASE_URL must be a valid MySQL URL'); }
+  if (env.LOCAL_DEV_MODE) failures.push('Remove LOCAL_DEV_MODE for production');
+  for (const key of ['AUTH_SESSION_SECRET', 'ENCRYPTION_SECRET', 'CRON_SECRET', 'JOB_WORKER_SECRET']) {
+    if (/local-demo-|local-development-|uncc-academic-copilot-dev-secret/i.test(env[key] || '')) failures.push(`${key} must not use a known development secret`);
+  }
   if (env.AUTH_DEV_USER_ID) failures.push('Remove AUTH_DEV_USER_ID for production');
   if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith('pk_live_') || !env.CLERK_SECRET_KEY?.startsWith('sk_live_')) failures.push('Use production Clerk keys');
   if (env.STORAGE_PROVIDER !== 's3') failures.push('STORAGE_PROVIDER must be s3');

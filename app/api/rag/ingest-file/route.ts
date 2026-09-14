@@ -58,6 +58,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "File ingestion failed" }, { status: 500 });
+    return NextResponse.json({ error: "File ingestion failed" }, { status: 500 });
   }
 }

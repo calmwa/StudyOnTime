@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authErrorResponse } from "@/lib/auth";
 import { isMysqlConfigured, prisma } from "@/lib/prisma";
 import { claimSyncJob, completeSyncJob, failSyncJob } from "@/lib/jobs";
-import { syncCanvasToDatabase } from "@/lib/canvas";
+import { normalizeCanvasDomain, syncCanvasToDatabase } from "@/lib/canvas";
 import { decryptToken } from "@/lib/crypto";
 
 export const maxDuration = 300;
@@ -21,18 +21,20 @@ export async function POST(request: Request) {
       const token = settings?.encryptedCanvasToken ? decryptToken(settings.encryptedCanvasToken) : "";
       if (!token) throw new Error("No Canvas API token configured");
       const payload = job.payloadJson ? JSON.parse(job.payloadJson) as { domain?: string; selectedCourseIds?: number[] } : {};
-      const result = await syncCanvasToDatabase(token, payload.domain || settings?.canvasDomain || undefined, payload.selectedCourseIds, job.userId, true);
+      const domain = normalizeCanvasDomain(settings?.canvasDomain || undefined);
+      if (payload.domain && normalizeCanvasDomain(payload.domain) !== domain) throw new Error("Canvas school changed since this job was queued; start a new sync");
+      const result = await syncCanvasToDatabase(token, domain, payload.selectedCourseIds, job.userId, true);
       if (result.errors.length) throw new Error("Canvas sync did not finish all resources");
       await completeSyncJob(job.id, job.lockedAt!);
       return NextResponse.json({ success: true, processed: 1, job_id: job.id, result });
     } catch (error) {
       await failSyncJob(job.id, job.lockedAt!, "Canvas sync failed; verify the connection and retry");
-      return NextResponse.json({ success: false, processed: 1, job_id: job.id, error: error instanceof Error ? error.message : "Job failed" }, { status: 502 });
+      return NextResponse.json({ success: false, processed: 1, job_id: job.id, error: "Job failed" }, { status: 502 });
     }
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Job processing failed" }, { status: 500 });
+    return NextResponse.json({ error: "Job processing failed" }, { status: 500 });
   }
 }
 

@@ -1,7 +1,7 @@
 import { databaseErrorResponse } from "@/lib/database-errors";
 import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
-import { CanvasApiError, CanvasConfigurationError, syncCanvasToDatabase } from "@/lib/canvas";
+import { CanvasApiError, CanvasConfigurationError, normalizeCanvasDomain, syncCanvasToDatabase } from "@/lib/canvas";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { decryptToken } from "@/lib/crypto";
@@ -29,6 +29,8 @@ export async function POST(req: Request) {
     const db = isMysqlConfigured() ? null : getDb();
     const row = isMysqlConfigured() ? await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } }) : db!.prepare("SELECT encrypted_canvas_token, canvas_domain FROM user_settings WHERE user_id = ?").get(userId) as { encrypted_canvas_token: string; canvas_domain: string } | undefined;
     if (!token) {
+      const savedDomain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain);
+      if (domain && normalizeCanvasDomain(domain) !== normalizeCanvasDomain(savedDomain || undefined)) return NextResponse.json({ success: false, error: "Enter a new Canvas token when changing schools." }, { status: 400 });
       token = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) ? decryptToken(("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token) as string) : "";
     }
     if (!domain) domain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain) || "";
@@ -43,7 +45,10 @@ export async function POST(req: Request) {
       if (process.env.BACKGROUND_SYNC_ENABLED !== "true" || !(process.env.JOB_WORKER_SECRET || process.env.CRON_SECRET)) {
         return NextResponse.json({ error: "Background sync is not configured. Use synchronous sync." }, { status: 503 });
       }
-      const job = await enqueueCanvasSync(userId, { domain, selectedCourseIds });
+      const savedDomain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain);
+      const savedToken = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token);
+      if (!savedToken || normalizeCanvasDomain(domain) !== normalizeCanvasDomain(savedDomain || undefined) || token !== decryptToken(savedToken)) return NextResponse.json({ error: "Save your Canvas connection before starting a background sync." }, { status: 400 });
+      const job = await enqueueCanvasSync(userId, { domain: normalizeCanvasDomain(domain), selectedCourseIds });
       return NextResponse.json({ success: true, queued: true, job_id: job.id }, { status: 202 });
     }
 
@@ -59,7 +64,7 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    const message = err instanceof Error ? err.message : "Unable to sync Canvas";
+    const message = err instanceof CanvasConfigurationError || err instanceof CanvasApiError ? err.message : "Unable to sync Canvas";
     const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;
     return NextResponse.json({ success: false, error: message }, { status });
   }

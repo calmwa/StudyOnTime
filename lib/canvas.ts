@@ -1,3 +1,4 @@
+import { UNIVERSITIES } from "./universities";
 import { saveCanvasSyllabus } from "./syllabus-source";
 import { getDb, DEFAULT_USER_ID } from "./db";
 import { decryptToken, hashFile } from "./crypto";
@@ -138,6 +139,11 @@ export function normalizeCanvasDomain(domain?: string): string {
   if ((parsed.pathname !== "/" && parsed.pathname !== "") || parsed.search || parsed.hash) {
     throw new CanvasConfigurationError("Canvas domain must not include a path, query, or fragment.");
   }
+  const approved = new Set(UNIVERSITIES.map(university => new URL(university.domain).hostname));
+  for (const host of (process.env.CANVAS_ALLOWED_HOSTS || "").split(",")) if (host.trim()) approved.add(host.trim().toLowerCase());
+  if (!hostname.endsWith(".instructure.com") && !approved.has(hostname)) {
+    throw new CanvasConfigurationError("This Canvas host is not approved. Ask the site administrator to add your institution's Canvas hostname.");
+  }
   return `https://${hostname}`;
 }
 
@@ -154,16 +160,9 @@ function nextLink(header: string | null): string | undefined {
 }
 
 async function errorMessage(res: Response): Promise<string> {
-  const status = `${res.status}${res.statusText ? ` ${res.statusText}` : ""}`;
-  try {
-    const payload: unknown = await res.json();
-    if (payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string") {
-      return `${status}: ${payload.message.slice(0, 300)}`;
-    }
-  } catch {
-    // Canvas error pages are not guaranteed to be JSON.
-  }
-  return status;
+  // Upstream responses may echo tokens or other private request details.
+  await res.body?.cancel();
+  return String(res.status);
 }
 
 async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: string, deadline = Date.now() + 45_000): Promise<T[]> {
@@ -255,7 +254,7 @@ export async function testCanvasConnection(
     return { success: true, user: user as CanvasUser };
   } catch (err: any) {
     if (err instanceof CanvasConfigurationError) throw err;
-    return { success: false, error: `Connection failed: ${err?.message || "Network error"}` };
+    return { success: false, error: "Canvas could not be reached. Check the connection and try again." };
   }
 }
 
@@ -546,7 +545,7 @@ export async function syncCanvasToDatabase(
       }
     }
   } catch (err: any) {
-    errors.push(`Announcements: ${err?.message}`);
+    errors.push(`Announcements: ${err instanceof CanvasApiError ? err.message : "Unable to save announcements; retry sync."}`);
   }
 
   if (errors.length === 0) {

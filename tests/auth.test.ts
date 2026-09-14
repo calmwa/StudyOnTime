@@ -31,3 +31,37 @@ test("client identity headers and malformed cookies cannot authenticate", () => 
   assert.equal(getSession(new Request("http://localhost/api/courses", { headers: { cookie: "ac_session=%invalid" } })), null);
   assert.equal(verifySessionToken(createSessionToken({ userId: "user-a" }) + ".extra"), null);
 });
+
+test("mutations reject cross-origin requests even with a valid session", async () => {
+  const { requireTenantUserId, RequestOriginError } = await import("../lib/auth.ts");
+  const token = createSessionToken({ userId: "origin-user" });
+  const request = (origin: string, site = "same-origin") => new Request("https://coursepilot.example/api/settings", { method: "POST", headers: { authorization: `Bearer ${token}`, origin, "sec-fetch-site": site } });
+  assert.equal(requireTenantUserId(request("https://coursepilot.example")), "origin-user");
+  assert.throws(() => requireTenantUserId(request("https://attacker.example")), RequestOriginError);
+  assert.throws(() => requireTenantUserId(request("https://coursepilot.example", "cross-site")), RequestOriginError);
+  assert.throws(() => requireTenantUserId(request("null")), RequestOriginError);
+});
+
+test("production rejects missing or malformed expiry and development signing secrets", () => {
+  const previous = process.env.NODE_ENV;
+  const previousSecret = process.env.AUTH_SESSION_SECRET;
+  try {
+    Object.assign(process.env, { NODE_ENV: "production", AUTH_SESSION_SECRET: "test-production-signing-secret-32-characters" });
+    for (const expiresAt of [undefined, 0, -1, "9999999999", null, 9999999999.5]) {
+      assert.equal(verifySessionToken(createSessionToken({ userId: "user-a", expiresAt: expiresAt as number })), null);
+    }
+    process.env.AUTH_SESSION_SECRET = "local-development-session-secret-change-me-32chars";
+    assert.throws(() => createSessionToken({ userId: "user-a" }));
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(process.env, "NODE_ENV"); else Object.assign(process.env, { NODE_ENV: previous });
+    if (previousSecret === undefined) delete process.env.AUTH_SESSION_SECRET; else process.env.AUTH_SESSION_SECRET = previousSecret;
+  }
+});
+
+test("origin checks use the actual destination host behind Next and ignore forwarded-host spoofing", async () => {
+  const { requireTenantUserId, RequestOriginError } = await import("../lib/auth.ts");
+  const token = createSessionToken({ userId: "origin-user" });
+  const req = (origin: string) => new Request("http://localhost:3100/api/tasks", { method: "POST", headers: { host: "127.0.0.1:3100", origin, authorization: `Bearer ${token}`, "x-forwarded-host": "evil.example" } });
+  assert.equal(requireTenantUserId(req("http://127.0.0.1:3100")), "origin-user");
+  for (const origin of ["http://evil.example", "http://127.0.0.1:3200", "https://127.0.0.1:3100", "null"]) assert.throws(() => requireTenantUserId(req(origin)), RequestOriginError);
+});

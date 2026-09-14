@@ -56,3 +56,29 @@ test("assignment overview shows source-linked late policy and distinguishes miss
   await expect(dialog.getByRole("link",{name:"Source: Current syllabus"})).toHaveAttribute("href","https://school.instructure.com/courses/1/assignments/syllabus");
   await expect(dialog).toContainText("Canvas has not specified points");
 });
+
+test("deadline filters separate upcoming, overdue, and undated work without completed items", async ({page}) => {
+  await page.route("**/api/courses", async route => {
+    const response=await route.fetch(); const data=await response.json();
+    data.courses.forEach((c:any)=>{c.assignments=[];});
+    const base={points_possible:10,is_graded:false,is_submitted:false};
+    data.courses[0].assignments=[
+      {...base,id:"filter-upcoming",name:"Upcoming fixture",due_at:new Date(Date.now()+86400000).toISOString()},
+      {...base,id:"filter-overdue",name:"Overdue fixture",due_at:"2020-01-01"},
+      {...base,id:"filter-undated",name:"Undated fixture",due_at:null},
+      {...base,id:"filter-submitted",name:"Submitted fixture",due_at:"2020-01-01",is_submitted:true},
+    ];
+    await route.fulfill({response,json:data});
+  });
+  await page.goto("/"); const timeline=page.locator("#deadlines");
+  const assignments=timeline.getByRole("button",{name:/View assignment:/});
+  await expect(assignments).toHaveCount(3);
+  await expect(assignments.first()).toHaveAccessibleName("View assignment: Upcoming fixture");
+  await timeline.getByRole("button",{name:"Overdue (1)",exact:true}).click();
+  await expect(assignments).toHaveCount(1);
+  await expect(assignments).toHaveAccessibleName("View assignment: Overdue fixture");
+  await timeline.getByRole("button",{name:"Undated (1)",exact:true}).click();
+  await expect(assignments).toHaveAccessibleName("View assignment: Undated fixture");
+  await timeline.getByRole("button",{name:"Next 14 days (1)",exact:true}).click();
+  await expect(assignments).toHaveAccessibleName("View assignment: Upcoming fixture");
+});

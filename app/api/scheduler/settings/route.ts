@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   } catch (err: any) {
     const authResponse = authErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }
 
@@ -89,6 +89,6 @@ export async function POST(req: Request) {
   } catch (err: any) {
     const authResponse = authErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }

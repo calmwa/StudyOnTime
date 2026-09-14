@@ -144,7 +144,9 @@ test("recommended focus sessions are saved as real study tasks", async ({ page, 
   const response = await request.get("/api/tasks");
   expect(response.ok()).toBeTruthy();
   const data = await response.json();
-  expect(data.tasks.some((task: { title: string; id: string }) => task.title === title && !task.id.startsWith("task-focus-"))).toBeTruthy();
+  const saved = data.tasks.find((task: { title: string }) => task.title === title);
+  expect(saved.id).not.toMatch(/^task-focus-/);
+  expect(saved.assignment_id).toBeTruthy();
 });
 
 test("study tools generate an offline quiz grounded in demo material", async ({ page }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { courseCodeLabel, dueDateLabel } from "@/lib/course-display";
+import { courseTitleLabel, courseCodeLabel, dueDateLabel } from "@/lib/course-display";
 
 import React from "react";
 import { Sliders, Calendar, ArrowRight, CheckCircle2, User, ChevronRight } from "lucide-react";
@@ -117,7 +117,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({ course, onOpenDetails })
               <span className="truncate text-[11px] text-gray-400">{course.term}</span>
             </div>
             <h3 className="text-sm font-bold text-white mt-1.5 line-clamp-1 group-hover:text-emerald-300 transition-colors">
-              {course.name}
+              {courseTitleLabel(course.name, course.code)}
             </h3>
             {course.instructor && (
               <p className="text-[11px] text-gray-400 flex items-center space-x-1 mt-0.5">

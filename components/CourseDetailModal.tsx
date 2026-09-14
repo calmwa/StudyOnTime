@@ -2,7 +2,7 @@
 
 import { CoursePolicies } from "@/components/CoursePolicies";
 
-import { courseCodeLabel } from "@/lib/course-display";
+import { courseTitleLabel, courseCodeLabel } from "@/lib/course-display";
 
 import { assignmentStatus, assignmentPointsLabel } from "@/lib/assignment-overview";
 
@@ -111,7 +111,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                 </span>
                 <span className="truncate text-xs text-gray-400">{course.term}</span>
               </div>
-              <h2 className="break-words text-lg font-extrabold text-white mt-0.5">{course.name}</h2>
+              <h2 className="break-words text-lg font-extrabold text-white mt-0.5">{courseTitleLabel(course.name, course.code)}</h2>
               {course.instructor && <p className="text-xs text-gray-400">Instructor: {course.instructor}</p>}
             </div>
           </div>

@@ -7,6 +7,7 @@ loadEnvConfig(process.cwd());
 // Explicit opt-in: these tests create and delete only disposable test tenants.
 const enabled = process.env.RUN_MYSQL_TESTS === "1";
 test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, and jobs", { skip: !enabled }, async () => {
+  process.env.CANVAS_ALLOWED_HOSTS = "canvas.example.edu";
   const { prisma, ensurePrismaTenantUser } = await import("../../lib/prisma");
   const { createSessionToken } = await import("../../lib/auth");
   const { getDb } = await import("../../lib/db");
@@ -77,7 +78,9 @@ test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, a
     assert.equal((await ok(await courses.GET(req(b)))).courses.length, 0);
     await ok(await simulate.POST(req(a, "POST", { assignmentId, simulatedScore: 85 })));
     assert.equal((await simulate.POST(req(b, "POST", { assignmentId, simulatedScore: 1 }))).status, 404);
-    await ok(await tasks.POST(req(a, "POST", { course_id: courseId, title: "Review", planned_minutes: 30 })));
+    const linkedTask = await ok(await tasks.POST(req(a, "POST", { course_id: courseId, assignment_id: assignmentId, title: "Review", planned_minutes: 30 })));
+    assert.equal((await ok(await tasks.GET(req(a)))).tasks.find((task: any) => task.id === linkedTask.id).assignment_id, assignmentId);
+    assert.equal((await tasks.POST(req(a, "POST", { course_id: courseId, assignment_id: "nonexistent-assignment", title: "Invalid link" }))).status, 404);
     assert.equal((await tasks.POST(req(b, "POST", { course_id: courseId, title: "Intrusion" }))).status, 404);
     const plan = await ok(await scheduler.POST(req(a, "POST", {})));
     assert.ok(plan.generated > 0);

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser } from "@/lib/db";
 import { ensurePrismaTenantUser, isMysqlConfigured } from "@/lib/prisma";
-import { generateAIResponse, AIMessage } from "@/lib/ai";
+import { generateAIResponse, AIMessage, AIConfigurationError } from "@/lib/ai";
 
 export async function POST(request: Request) {
   try {
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
-    const message = error instanceof Error ? error.message : "AI request failed";
+    const message = error instanceof AIConfigurationError ? error.message : "AI request failed. Check your message and try again.";
     const status = message.includes("not configured") ? 503 : 400;
     return NextResponse.json({ error: message }, { status });
   }

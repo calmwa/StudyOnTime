@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   } catch (err: unknown) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    const message = err instanceof Error ? err.message : "Unable to load Canvas courses";
+    const message = err instanceof CanvasConfigurationError || err instanceof CanvasApiError ? err.message : "Unable to load Canvas courses";
     const status = err instanceof CanvasConfigurationError ? 400 : err instanceof CanvasApiError ? 502 : 500;
     return NextResponse.json({ error: message }, { status });
   }

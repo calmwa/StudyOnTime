@@ -1,5 +1,9 @@
 "use client";
 
+import { UrgentDeliverables } from "@/components/UrgentDeliverables";
+import { StudyTaskOverview } from "@/components/StudyTaskOverview";
+import { urgentAssignments } from "@/lib/study-navigation";
+
 import { assignmentGradeShare } from "@/lib/assignment-overview";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -23,8 +27,21 @@ import { LayoutGrid, Sparkles, BookOpen, Clock, AlertCircle } from "lucide-react
 import { findUniversityByDomain } from "@/lib/universities";
 
 export default function Dashboard() {
+  const [isUrgentOpen, setIsUrgentOpen] = useState(false);
+  const [selectedStudyTask, setSelectedStudyTask] = useState<StudyTask | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, []);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
   const [courses, setCourses] = useState<CourseData[]>([]);
+  useEffect(() => {
+    const id = new URL(window.location.href).searchParams.get("assignment");
+    if (id && courses.some(course => course.assignments?.some(assignment => assignment.id === id))) {
+      setSelectedAssignmentId(id);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("assignment");
+      window.history.replaceState(null, "", url);
+    }
+  }, [courses]);
   const [overall, setOverall] = useState<{
     averageGradePercent: number | null;
     estimatedGPA: number | null;
@@ -153,15 +170,15 @@ export default function Dashboard() {
     } catch (error) { reportError(error); throw error; }
   };
 
-  const createTask = async (title: string, courseId: string, minutes: number): Promise<StudyTask> => {
+  const createTask = async (title: string, courseId: string, minutes: number, assignmentId?: string): Promise<StudyTask> => {
     const today = new Date();
     const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     const data = await requestJSON<{ id: string }>("/api/tasks", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ course_id: courseId, title, planned_minutes: minutes, scheduled_date: date }),
+      body: JSON.stringify({ course_id: courseId, assignment_id: assignmentId, title, planned_minutes: minutes, scheduled_date: date }),
     });
     const course = courses.find((item) => item.id === courseId);
-    const task: StudyTask = { id: data.id, course_id: courseId, course_code: course?.code, course_color: course?.color, title, scheduled_date: date, planned_minutes: minutes, actual_minutes: 0, is_completed: 0, task_type: "study" };
+    const task: StudyTask = { id: data.id, course_id: courseId, assignment_id: assignmentId, course_code: course?.code, course_color: course?.color, title, scheduled_date: date, planned_minutes: minutes, actual_minutes: 0, is_completed: 0, task_type: "study" };
     setTasks((previous) => [task, ...previous]);
     return task;
   };
@@ -171,12 +188,12 @@ export default function Dashboard() {
     catch (error) { reportError(error); throw error; }
   };
 
-  const handleStartFocusFromAction = async (title: string, _courseCode: string, courseId: string, minutes: number) => {
+  const handleStartFocusFromAction = async (title: string, _courseCode: string, courseId: string, minutes: number, assignmentId: string) => {
     if (focusStarting.current) return;
     focusStarting.current = true;
     try {
-      const existing = tasks.find((task) => task.course_id === courseId && task.title === `Work on: ${title}` && !task.is_completed);
-      setActiveFocusTask(existing || await createTask(`Work on: ${title}`, courseId, minutes));
+      const existing = tasks.find((task) => task.course_id === courseId && (task.assignment_id ? task.assignment_id === assignmentId : task.title === `Work on: ${title}`) && !task.is_completed);
+      setActiveFocusTask(existing || await createTask(`Work on: ${title}`, courseId, minutes, assignmentId));
     } catch (error) { reportError(error); }
     finally { focusStarting.current = false; }
   };
@@ -229,11 +246,7 @@ export default function Dashboard() {
     }))
   );
 
-  // Urgent count (< 48 hrs)
-  const urgentCount = allUpcoming.filter((a) => {
-    const diff = (new Date(a.due_at || "").getTime() - Date.now()) / (1000 * 60 * 60);
-    return !a.is_graded && !a.is_submitted && !a.is_excused && diff <= 48;
-  }).length;
+  const urgent = urgentAssignments(allUpcoming, now);
 
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -280,7 +293,8 @@ export default function Dashboard() {
           todayPlannedMinutes={totalPlannedMinutes}
           completedTasksCount={completedTasksCount}
           totalTasksCount={todayTasks.length}
-          urgentCount={urgentCount}
+          urgentCount={urgent.length}
+          onOpenUrgent={() => { setNow(Date.now()); setIsUrgentOpen(true); }}
           onStartFocus={handleStartFocusFromAction}
         />
 
@@ -299,6 +313,7 @@ export default function Dashboard() {
               tasks={todayTasks}
               onToggleTask={handleToggleTask}
               onStartFocus={(task) => setActiveFocusTask(task)}
+              onOpenTask={setSelectedStudyTask}
               onAddTask={handleAddTask}
               courses={courses.map((c) => ({ id: c.id, code: c.code, color: c.color }))}
               onOpenScheduler={() => setIsSchedulerOpen(true)}
@@ -352,6 +367,8 @@ export default function Dashboard() {
       </main>
 
       {/* Modals */}
+      <UrgentDeliverables open={isUrgentOpen} assignments={urgent} now={now} onClose={() => setIsUrgentOpen(false)} onSelect={setSelectedAssignmentId} />
+      <StudyTaskOverview task={selectedStudyTask} course={courses.find(course => course.id === selectedStudyTask?.course_id)} now={now} onClose={() => setSelectedStudyTask(null)} onStartFocus={setActiveFocusTask} />
       <CourseDetailModal
         course={selectedCourse}
         onClose={() => setSelectedCourse(null)}

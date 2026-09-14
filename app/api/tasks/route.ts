@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }
 
@@ -55,14 +55,16 @@ export async function PATCH(req: Request) {
     }
     return NextResponse.json({ success: true });
   } catch (error) {
-    return authErrorResponse(error) || databaseErrorResponse(error) || NextResponse.json({ error: error instanceof Error ? error.message : "Unable to update task" }, { status: 500 });
+    return authErrorResponse(error) || databaseErrorResponse(error) || NextResponse.json({ error: "Unable to update task" }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const { course_id, title, scheduled_date, planned_minutes, task_type } = await req.json();
+    const { course_id, assignment_id, title, scheduled_date, planned_minutes, task_type } = await req.json();
     const userId = requireTenantUserId(req);
+    if (assignment_id != null && (typeof assignment_id !== "string" || !assignment_id.trim())) return NextResponse.json({ error: "A valid assignment ID is required" }, { status: 400 });
+    const assignmentId = assignment_id || null;
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
       if (!course_id || typeof title !== "string" || !title.trim()) return NextResponse.json({ error: "course_id and title are required" }, { status: 400 });
@@ -70,7 +72,8 @@ export async function POST(req: Request) {
       if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) return NextResponse.json({ error: "planned_minutes must be between 1 and 1440" }, { status: 400 });
       const course = await prisma.course.findFirst({ where: { id: course_id, userId }, select: { id: true } });
       if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
-      const task = await prisma.studyTask.create({ data: { id: `task-${Math.random().toString(36).substring(2, 9)}-${userId}`, userId, courseId: course_id, title: title.trim(), scheduledDate: new Date(`${scheduled_date || new Date().toISOString().split("T")[0]}T00:00:00.000Z`), plannedMinutes: Math.round(minutes), taskType: task_type || "study" } });
+      if (assignmentId && !await prisma.assignment.findFirst({ where: { id: assignmentId, courseId: course_id, userId }, select: { id: true } })) return NextResponse.json({ error: "Assignment not found in this course" }, { status: 404 });
+      const task = await prisma.studyTask.create({ data: { id: `task-${Math.random().toString(36).substring(2, 9)}-${userId}`, userId, courseId: course_id, assignmentId, title: title.trim(), scheduledDate: new Date(`${scheduled_date || new Date().toISOString().split("T")[0]}T00:00:00.000Z`), plannedMinutes: Math.round(minutes), taskType: task_type || "study" } });
       return NextResponse.json({ success: true, id: task.id });
     }
     const db = getDb();
@@ -90,18 +93,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }
 
+    if (assignmentId && !db.prepare("SELECT 1 FROM assignments WHERE id = ? AND course_id = ? AND user_id = ?").get(assignmentId, course_id, userId)) return NextResponse.json({ error: "Assignment not found in this course" }, { status: 404 });
+
     const id = `task-${Math.random().toString(36).substring(2, 9)}-${userId}`;
     const date = scheduled_date || new Date().toISOString().split("T")[0];
 
     db.prepare(`
-      INSERT INTO study_tasks (id, user_id, course_id, title, scheduled_date, planned_minutes, actual_minutes, is_completed, task_type)
-      VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)
-    `).run(id, userId, course_id, title.trim(), date, Math.round(minutes), task_type || "study");
+      INSERT INTO study_tasks (id, user_id, course_id, assignment_id, title, scheduled_date, planned_minutes, actual_minutes, is_completed, task_type)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+    `).run(id, userId, course_id, assignmentId, title.trim(), date, Math.round(minutes), task_type || "study");
 
     return NextResponse.json({ success: true, id });
   } catch (err: any) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "The request could not be completed. Please try again." }, { status: 500 });
   }
 }
