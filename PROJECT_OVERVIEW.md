@@ -1,3 +1,5 @@
+> AI configuration update (September 14, 2026): this deployment now uses OpenAI (`AI_PROVIDER=openai`, `OPENAI_API_KEY`, optional `OPENAI_MODEL=gpt-4.1-mini`). OpenAI calls have a 30-second timeout. Earlier Gemini setup/status notes below are historical; use the [current deployment guide](docs/VERCEL-LAUNCH.md) and `npm run check:ai -- --production`.
+
 Current infrastructure (2026-09-09): Next.js 16.3/React 18, Clerk 7.9 authentication, Aiven MySQL through Prisma 6.19.3 and the Node MariaDB driver, and private R2/S3 document storage. SQLite supports isolated local demos; AI supports Gemini/Ollama. Older SQLite descriptions below document the original prototype. Current setup and release status: [EXTERNAL_ACTIONS.md](./EXTERNAL_ACTIONS.md), [ISSUE_LOG.md](./ISSUE_LOG.md).
 
 # UNCC Academic Copilot

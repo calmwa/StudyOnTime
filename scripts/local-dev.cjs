@@ -37,6 +37,7 @@ const env = {
   S3_SECRET_ACCESS_KEY: "",
   AI_PROVIDER: "ollama",
   GEMINI_API_KEY: "",
+  OPENAI_API_KEY: "",
   // Port 1 is rejected by fetch, so smoke tests always exercise the offline
   // fallback without depending on whether a developer has Ollama running.
   OLLAMA_BASE_URL: smoke ? "http://127.0.0.1:1" : "http://127.0.0.1:11434",

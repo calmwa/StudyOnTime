@@ -6,6 +6,9 @@ import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma"
 import { generateAIResponse } from "@/lib/ai";
 import { rankChunks, RetrievedChunk } from "@/lib/rag";
 
+// Allow the bounded provider call plus authentication and course-context queries.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);

@@ -23,3 +23,46 @@ test("AI uses only the configured provider, limits aggregate input, and keeps th
     if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey;
   }
 });
+
+test("OpenAI uses Responses API, preserves messages, and keeps credentials and storage private", async (t) => {
+  const previous = { ...process.env };
+  Object.assign(process.env, { AI_PROVIDER: "openai", OPENAI_API_KEY: "fixture-openai-key", OPENAI_MODEL: "gpt-4.1-mini" });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls++;
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-openai-key");
+    assert.equal(init.redirect, "error"); assert.ok(init.signal);
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.model, "gpt-4.1-mini"); assert.equal(body.store, false); assert.equal(body.max_output_tokens, 4096);
+    assert.deepEqual(body.input.map((m: any) => m.role), ["system", "user", "assistant", "user"]);
+    assert.ok(!JSON.stringify(body).includes("fixture-openai-key")); assert.equal(body.tools, undefined);
+    return Response.json({ status: "completed", output: [{ type: "reasoning", summary: [] }, { type: "message", content: [{ type: "output_text", text: "First paragraph." }, { type: "output_text", text: "Second paragraph." }] }] });
+  });
+  try {
+    const result = await generateAIResponse([{ role: "system", content: "Use only course facts." }, { role: "user", content: "Explain this topic." }, { role: "assistant", content: "A previous answer." }, { role: "user", content: "Give an example." }], "openai");
+    assert.deepEqual(result, { provider: "openai", text: "First paragraph.\nSecond paragraph." });
+    await assert.rejects(generateAIResponse([{ role: "user", content: "Hello" }], "ollama"), /not enabled/);
+    assert.equal(calls, 1);
+  } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
+});
+
+test("OpenAI fails closed on missing keys, provider errors, incomplete responses and refusals", async (t) => {
+  const previous = { ...process.env }; const messages = [{ role: "user" as const, content: "Hello" }];
+  Object.assign(process.env, { NODE_ENV: "production", OPENAI_API_KEY: "", AI_PROVIDER: "" });
+  let mode = "error", calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (mode === "error") return Response.json({ error: { message: "SENSITIVE_PROVIDER_DETAILS" } }, { status: 429 });
+    if (mode === "incomplete") return Response.json({ status: "incomplete", output: [{ type: "message", content: [{ type: "output_text", text: "Partial JSON" }] }] });
+    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "Cannot help" }] }] });
+  });
+  try {
+    await assert.rejects(generateAIResponse(messages), /OPENAI_API_KEY is not configured/); assert.equal(calls, 0);
+    process.env.OPENAI_API_KEY = "fixture-key";
+    await assert.rejects(generateAIResponse(messages), error => error instanceof Error && /429/.test(error.message) && !error.message.includes("SENSITIVE"));
+    mode = "incomplete"; await assert.rejects(generateAIResponse(messages), /did not complete/);
+    mode = "refusal"; await assert.rejects(generateAIResponse(messages), /no response text/);
+    assert.equal(calls, 3);
+  } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
+});

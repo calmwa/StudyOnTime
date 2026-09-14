@@ -26,8 +26,9 @@ function validateDeployment(env) {
   if (env.STORAGE_PROVIDER !== 's3') failures.push('STORAGE_PROVIDER must be s3');
   if (env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith('https://')) failures.push('S3_ENDPOINT must use HTTPS');
 
-  const aiProvider = (env.AI_PROVIDER || 'ollama').toLowerCase();
-  if (!['gemini', 'ollama'].includes(aiProvider)) failures.push('AI_PROVIDER must be gemini or ollama');
+  const aiProvider = (env.AI_PROVIDER || 'openai').toLowerCase();
+  if (!['openai', 'gemini', 'ollama'].includes(aiProvider)) failures.push('AI_PROVIDER must be openai, gemini, or ollama');
+  if (aiProvider === 'openai' && !env.OPENAI_API_KEY?.trim()) failures.push('OPENAI_API_KEY is required for OpenAI');
   if (aiProvider === 'gemini' && !env.GEMINI_API_KEY) failures.push('GEMINI_API_KEY is required for Gemini');
   if (aiProvider === 'ollama' && !env.OLLAMA_BASE_URL?.startsWith('https://')) failures.push('Configure a hosted AI provider');
 

@@ -7,12 +7,15 @@ import { parseGroundedQuiz } from "@/lib/quiz";
 import { ensureTenantUser, getDb } from "@/lib/db";
 import { rankChunks, type RetrievedChunk } from "@/lib/rag";
 
+// Allow the bounded provider call plus authentication and course-context queries.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const userId = requireTenantUserId(request);
     const body = await request.json(); const courseId = typeof body.course_id === "string" ? body.course_id : ""; const topic = typeof body.topic === "string" ? body.topic.trim() : "";
     if (topic.length > 4000) return NextResponse.json({ error: "Topic must be 4,000 characters or fewer" }, { status: 400 });
-    if (body.provider !== undefined && !["gemini", "ollama"].includes(body.provider)) return NextResponse.json({ error: "Invalid AI provider" }, { status: 400 });
+    if (body.provider !== undefined && !["openai", "gemini", "ollama"].includes(body.provider)) return NextResponse.json({ error: "Invalid AI provider" }, { status: 400 });
     if (!courseId) return NextResponse.json({ error: "course_id is required" }, { status: 400 });
     let course: { code: string; name: string } | null | undefined;
     let candidates: RetrievedChunk[];

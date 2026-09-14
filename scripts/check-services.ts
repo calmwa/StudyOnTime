@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 
 async function main() {
+  if (process.argv.includes("--production")) Object.assign(process.env, { NODE_ENV: "production" });
   loadEnvConfig(process.cwd(), !process.argv.includes("--production"));
   const { storeDocument, downloadDocument, deleteStoredDocument } = await import("../lib/storage");
-  const { generateAIResponse } = await import("../lib/ai");
+  const { generateAIResponse, configuredAIProvider, AIProviderError } = await import("../lib/ai");
   let failures = 0;
   if (process.env.STORAGE_PROVIDER !== "s3") {
     console.log("Storage: hosted S3/R2 configuration is missing."); failures++;
@@ -40,11 +41,13 @@ async function main() {
       }
     }
   }
+  let selectedProvider = "unknown";
   try {
+    selectedProvider = configuredAIProvider();
     const result = await generateAIResponse([{ role: "user", content: "Reply with one short sentence confirming that you can respond. No personal data is included in this test." }]);
     console.log(`AI: ${result.provider} generated non-empty text within the application timeout.`);
   } catch (error: any) {
-    console.log(`AI: failed (${error.name || "unknown"}). ${process.env.AI_PROVIDER === "gemini" && !process.env.GEMINI_API_KEY ? "GEMINI_API_KEY is missing." : "Check provider configuration, model availability, and quota."}`); failures++;
+    console.log(`AI: failed (${error.name || "unknown"}). ${error instanceof AIProviderError ? error.message + ". " : ""} ${selectedProvider === "openai" && !process.env.OPENAI_API_KEY ? "OPENAI_API_KEY is missing." : selectedProvider === "gemini" && !process.env.GEMINI_API_KEY ? "GEMINI_API_KEY is missing." : "Check provider configuration, model availability, and quota."}`); failures++;
   }
   console.log("Canvas: connect your own account in Settings and compare assignments, dates, grades and missing-resource warnings with Canvas. Fixture tests do not verify school permissions.");
   process.exitCode = failures ? 1 : 0;

@@ -1,13 +1,24 @@
 export type AIMessage = { role: "system" | "user" | "assistant"; content: string };
-export type AIProvider = "gemini" | "ollama";
+export type AIProvider = "openai" | "gemini" | "ollama";
 
 export class AIConfigurationError extends Error {}
 
+export class AIProviderError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  constructor(status: number, code?: string) {
+    super(`OpenAI request failed (${status})${code ? `: ${code}` : ""}`);
+    this.name = "AIProviderError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 const AI_TIMEOUT_MS = 12_000;
 
-function provider(): AIProvider {
-  const selected = (process.env.AI_PROVIDER || (process.env.NODE_ENV === "production" ? "gemini" : "ollama")).toLowerCase();
-  if (selected !== "gemini" && selected !== "ollama") throw new AIConfigurationError("AI_PROVIDER must be gemini or ollama");
+export function configuredAIProvider(): AIProvider {
+  const selected = (process.env.AI_PROVIDER || (process.env.NODE_ENV === "production" ? "openai" : "ollama")).toLowerCase();
+  if (selected !== "openai" && selected !== "gemini" && selected !== "ollama") throw new AIConfigurationError("AI_PROVIDER must be openai, gemini, or ollama");
   if (process.env.NODE_ENV === "production" && selected === "ollama") {
     const base = (process.env.OLLAMA_BASE_URL || "").replace(/\/$/, "");
     if (!base.startsWith("https://") || /^(https?:\/\/)?(localhost|127\.|\[::1\])/i.test(base)) {
@@ -31,12 +42,45 @@ function boundedMessages(messages: AIMessage[]): AIMessage[] {
 }
 
 export async function generateAIResponse(messages: AIMessage[], requestedProvider?: AIProvider): Promise<{ provider: AIProvider; text: string }> {
-  const configured = provider();
+  const configured = configuredAIProvider();
   if (requestedProvider && requestedProvider !== configured) throw new AIConfigurationError("The requested AI provider is not enabled");
   const selected = configured;
   const safeMessages = boundedMessages(messages);
+  if (selected === "openai") return generateOpenAI(safeMessages);
   if (selected === "gemini") return generateGemini(safeMessages);
   return generateOllama(safeMessages);
+}
+
+/** Text-only Responses API: no remote tools or provider-side conversation storage. */
+async function generateOpenAI(messages: AIMessage[]): Promise<{ provider: AIProvider; text: string }> {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) throw new AIConfigurationError("OPENAI_API_KEY is not configured");
+  const model = process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini";
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model, input: messages, store: false, max_output_tokens: 4096 }),
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
+  // Never reflect a provider error body; it can include private request details.
+  if (!response.ok) {
+    let code: string | undefined;
+    try {
+      const errorBody = await response.json();
+      const supplied = errorBody?.error?.code;
+      if (["insufficient_quota", "rate_limit_exceeded", "invalid_api_key", "model_not_found"].includes(supplied)) code = supplied;
+    } catch { /* Only a fixed allowlist of diagnostic codes is exposed. */ }
+    throw new AIProviderError(response.status, code);
+  }
+  const data: { status?: string; error?: unknown; output?: { type?: string; content?: { type?: string; text?: unknown }[] }[] } = await response.json();
+  if (data.status !== "completed" || data.error) throw new Error("OpenAI did not complete the response");
+  const text = (Array.isArray(data.output) ? data.output : []).filter(item => item.type === "message")
+    .flatMap(item => Array.isArray(item.content) ? item.content : [])
+    .filter(part => part.type === "output_text" && typeof part.text === "string")
+    .map(part => part.text as string).join("\n").trim();
+  if (!text) throw new Error("OpenAI returned no response text");
+  return { provider: "openai", text };
 }
 
 async function generateGemini(messages: AIMessage[]): Promise<{ provider: AIProvider; text: string }> {

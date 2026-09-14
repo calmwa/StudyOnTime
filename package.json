@@ -22,7 +22,8 @@
     "db:deploy:docker": "node scripts/db-migrate.cjs",
     "check:clerk": "node scripts/check-clerk.cjs",
     "check:clerk:browser": "node scripts/check-clerk-browser.cjs",
-    "check:services": "tsx scripts/check-services.ts"
+    "check:services": "tsx scripts/check-services.ts",
+    "check:ai": "tsx scripts/check-ai.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

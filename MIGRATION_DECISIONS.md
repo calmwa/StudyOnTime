@@ -1,3 +1,5 @@
+> AI configuration update (September 14, 2026): this deployment now uses OpenAI (`AI_PROVIDER=openai`, `OPENAI_API_KEY`, optional `OPENAI_MODEL=gpt-4.1-mini`). OpenAI calls have a 30-second timeout. Earlier Gemini setup/status notes below are historical; use the [current deployment guide](docs/VERCEL-LAUNCH.md) and `npm run check:ai -- --production`.
+
 # Lightweight SaaS migration decisions
 
 These decisions keep Academic Copilot responsive and avoid introducing infrastructure that is heavier than the current product needs.

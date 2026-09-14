@@ -14,8 +14,8 @@ const productionEnv = () => ({
   S3_ACCESS_KEY_ID: "fixture-access-key",
   S3_SECRET_ACCESS_KEY: "fixture-storage-secret",
   S3_REGION: "auto",
-  AI_PROVIDER: "gemini",
-  GEMINI_API_KEY: "fixture-gemini-key",
+  AI_PROVIDER: "openai",
+  OPENAI_API_KEY: "fixture-openai-key",
 });
 
 test("synchronous deployments do not require a scheduler secret", () => {
@@ -35,7 +35,7 @@ test("background deployments require a valid worker secret and accept either sup
 test("deployment checks reject unsupported AI providers and local development settings", () => {
   assert.match(validateDeployment({ ...productionEnv(), DATABASE_URL: "mysql://fixture:fixture@db.example.com/app?sslaccept=accept_invalid_certs" }).join(" "), /verified TLS/);
   assert.match(validateDeployment({ ...productionEnv(), AI_PROVIDER: "unsupported", OLLAMA_BASE_URL: "https://ai.example.com" }).join(" "), /AI_PROVIDER must be/);
-  assert.deepEqual(validateDeployment({ ...productionEnv(), AI_PROVIDER: "Gemini" }), []);
+  assert.deepEqual(validateDeployment({ ...productionEnv(), AI_PROVIDER: "OpenAI" }), []);
   const failures = validateDeployment({ ...productionEnv(), AUTH_DEV_USER_ID: "local-user", DATABASE_URL: "mysql://fixture:fixture@127.0.0.1:3306/test", STORAGE_PROVIDER: "local" });
   assert.ok(failures.includes("Remove AUTH_DEV_USER_ID for production"));
   assert.ok(failures.includes("DATABASE_URL must reference hosted MySQL"));
@@ -59,4 +59,13 @@ test("deployment checks require S3_REGION and distinct worker secrets", () => {
 
   const envWorkerCollision = { ...productionEnv(), JOB_WORKER_SECRET: productionEnv().ENCRYPTION_SECRET };
   assert.ok(validateDeployment(envWorkerCollision).includes("JOB_WORKER_SECRET must differ from session and encryption secrets"));
+});
+
+
+test("production OpenAI configuration requires only its own provider key", () => {
+  assert.deepEqual(validateDeployment(productionEnv()), []);
+  assert.match(validateDeployment({ ...productionEnv(), OPENAI_API_KEY: "" }).join(" "), /OPENAI_API_KEY is required/);
+  assert.match(validateDeployment({ ...productionEnv(), OPENAI_API_KEY: "   " }).join(" "), /OPENAI_API_KEY is required/);
+  assert.deepEqual(validateDeployment({ ...productionEnv(), AI_PROVIDER: "" }), []);
+  assert.deepEqual(validateDeployment({ ...productionEnv(), AI_PROVIDER: "gemini", OPENAI_API_KEY: "", GEMINI_API_KEY: "fixture-gemini-key" }), []);
 });

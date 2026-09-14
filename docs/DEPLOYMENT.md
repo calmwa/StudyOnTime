@@ -10,7 +10,7 @@ Configure these in Vercel's Production environment (local env files are not uplo
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`: production Clerk keys after domain verification.
 - `AUTH_SESSION_SECRET` and `ENCRYPTION_SECRET`: different random secrets of at least 32 characters. Preserve the encryption secret once encrypted user data exists.
 - `STORAGE_PROVIDER=s3`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and provider-specific `S3_REGION`: private object storage.
-- `AI_PROVIDER=gemini` and `GEMINI_API_KEY`; optionally set `GEMINI_MODEL`.
+- `AI_PROVIDER=openai` and `OPENAI_API_KEY`; optionally set `OPENAI_MODEL` (default `gpt-4.1-mini`). Verify with `npm run check:ai -- --production`.
 - `BACKGROUND_SYNC_ENABLED=false` until a scheduler is operational. This repository's vercel.json does not configure a cron job.
 
 Leave `LOCAL_DEV_MODE` and `AUTH_DEV_USER_ID` unset in production.
