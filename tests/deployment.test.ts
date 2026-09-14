@@ -13,6 +13,7 @@ const productionEnv = () => ({
   S3_BUCKET: "fixture-private-bucket",
   S3_ACCESS_KEY_ID: "fixture-access-key",
   S3_SECRET_ACCESS_KEY: "fixture-storage-secret",
+  S3_REGION: "auto",
   AI_PROVIDER: "gemini",
   GEMINI_API_KEY: "fixture-gemini-key",
 });
@@ -46,4 +47,16 @@ test("deployment rejects known local signing/encryption secrets and demo mode", 
   for (const name of ["AUTH_SESSION_SECRET", "ENCRYPTION_SECRET", "CRON_SECRET", "JOB_WORKER_SECRET"]) {
     assert.match(validateDeployment({ ...productionEnv(), [name]: "local-demo-secret-never-use-in-production" }).join(" "), /known development secret/);
   }
+});
+
+test("deployment checks require S3_REGION and distinct worker secrets", () => {
+  const noRegion = productionEnv();
+  delete (noRegion as any).S3_REGION;
+  assert.ok(validateDeployment(noRegion).includes("S3_REGION is missing"));
+
+  const envCronCollision = { ...productionEnv(), CRON_SECRET: productionEnv().AUTH_SESSION_SECRET };
+  assert.ok(validateDeployment(envCronCollision).includes("CRON_SECRET must differ from session and encryption secrets"));
+
+  const envWorkerCollision = { ...productionEnv(), JOB_WORKER_SECRET: productionEnv().ENCRYPTION_SECRET };
+  assert.ok(validateDeployment(envWorkerCollision).includes("JOB_WORKER_SECRET must differ from session and encryption secrets"));
 });

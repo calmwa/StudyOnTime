@@ -15,7 +15,12 @@ const authenticate = clerkMiddleware(async (auth, request) => {
     });
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
-  if (!clerkEnabled) return NextResponse.next();
+  if (!clerkEnabled) {
+    const headers = new Headers(request.headers);
+    headers.delete("x-clerk-user-id");
+    headers.delete("x-ac-verified-session");
+    return NextResponse.next({ request: { headers } });
+  }
   const response = await authenticate(request, event);
   // Clerk 7 decorates a continuation as a rewrite to the current URL. Next 16.3
   // can repeatedly route that rewrite. Retain all verified auth/request headers.

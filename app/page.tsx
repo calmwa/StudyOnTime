@@ -413,6 +413,22 @@ export default function Dashboard() {
         }}
       />
 
+      <footer className="mt-auto border-t border-border bg-surface/50 py-6 px-4 sm:px-6 lg:px-8 text-xs text-gray-400">
+        <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <span className="font-semibold text-gray-300">Study On Time</span>
+            <span className="mx-2 text-gray-600">&bull;</span>
+            <span>Independent academic copilot. Not affiliated with or endorsed by Instructure or Canvas.</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link href="/privacy" className="hover:text-emerald-300 transition-colors">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-emerald-300 transition-colors">Terms of Service</Link>
+            <Link href="/support" className="hover:text-emerald-300 transition-colors">Support & FAQ</Link>
+            <button onClick={() => setIsSettingsOpen(true)} className="hover:text-emerald-300 transition-colors">Data Settings</button>
+          </div>
+        </div>
+      </footer>
+
       <StudySchedulerPanel
         isOpen={isSchedulerOpen}
         onClose={() => { setIsSchedulerOpen(false); void fetchTasks(); }}

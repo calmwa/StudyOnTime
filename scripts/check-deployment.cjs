@@ -3,13 +3,15 @@ const { loadEnvConfig } = require('@next/env');
 /** Check configuration shape only; no connections are made or secrets printed. */
 function validateDeployment(env) {
   const failures = [];
-  for (const key of ['DATABASE_URL', 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY', 'AUTH_SESSION_SECRET', 'ENCRYPTION_SECRET', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) {
+  for (const key of ['DATABASE_URL', 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY', 'AUTH_SESSION_SECRET', 'ENCRYPTION_SECRET', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_REGION']) {
     if (!env[key]) failures.push(`${key} is missing`);
   }
   for (const key of ['AUTH_SESSION_SECRET', 'ENCRYPTION_SECRET', 'CRON_SECRET', 'JOB_WORKER_SECRET']) {
     if (env[key] && (env[key].length < 32 || /replace-with/i.test(env[key]))) failures.push(`${key} must be a unique random secret of at least 32 characters`);
   }
   if (env.AUTH_SESSION_SECRET && env.AUTH_SESSION_SECRET === env.ENCRYPTION_SECRET) failures.push('Session and encryption secrets must differ');
+  if (env.CRON_SECRET && (env.CRON_SECRET === env.AUTH_SESSION_SECRET || env.CRON_SECRET === env.ENCRYPTION_SECRET)) failures.push('CRON_SECRET must differ from session and encryption secrets');
+  if (env.JOB_WORKER_SECRET && (env.JOB_WORKER_SECRET === env.AUTH_SESSION_SECRET || env.JOB_WORKER_SECRET === env.ENCRYPTION_SECRET)) failures.push('JOB_WORKER_SECRET must differ from session and encryption secrets');
   try {
     const database = new URL(env.DATABASE_URL);
     if (database.protocol !== 'mysql:' || /^(localhost|127\.|\[::1\])/.test(database.hostname)) failures.push('DATABASE_URL must reference hosted MySQL');

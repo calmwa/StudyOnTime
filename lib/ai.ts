@@ -6,9 +6,15 @@ export class AIConfigurationError extends Error {}
 const AI_TIMEOUT_MS = 12_000;
 
 function provider(): AIProvider {
-  const selected = (process.env.AI_PROVIDER || "ollama").toLowerCase();
+  const selected = (process.env.AI_PROVIDER || (process.env.NODE_ENV === "production" ? "gemini" : "ollama")).toLowerCase();
   if (selected !== "gemini" && selected !== "ollama") throw new AIConfigurationError("AI_PROVIDER must be gemini or ollama");
-  return selected;
+  if (process.env.NODE_ENV === "production" && selected === "ollama") {
+    const base = (process.env.OLLAMA_BASE_URL || "").replace(/\/$/, "");
+    if (!base.startsWith("https://") || /^(https?:\/\/)?(localhost|127\.|\[::1\])/i.test(base)) {
+      throw new AIConfigurationError("Production Ollama requires a secure hosted HTTPS endpoint; localhost Ollama is not accessible in production.");
+    }
+  }
+  return selected as AIProvider;
 }
 
 function boundedMessages(messages: AIMessage[]): AIMessage[] {
@@ -52,7 +58,13 @@ async function generateGemini(messages: AIMessage[]): Promise<{ provider: AIProv
 }
 
 async function generateOllama(messages: AIMessage[]): Promise<{ provider: AIProvider; text: string }> {
-  const base = (process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
+  const rawBase = process.env.OLLAMA_BASE_URL || (process.env.NODE_ENV === "production" ? "" : "http://127.0.0.1:11434");
+  const base = rawBase.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    if (!base.startsWith("https://") || /^(https?:\/\/)?(localhost|127\.|\[::1\])/i.test(base)) {
+      throw new AIConfigurationError("Production Ollama requires a secure hosted HTTPS endpoint; localhost Ollama is not accessible in production.");
+    }
+  }
   const model = process.env.OLLAMA_MODEL || "llama3.2";
   const response = await fetch(`${base}/api/chat`, {
     method: "POST", headers: { "Content-Type": "application/json" },

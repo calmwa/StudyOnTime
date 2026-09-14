@@ -91,10 +91,19 @@ export function requireTenantUserId(request: Request): string {
     const origin = request.headers.get("origin");
     const site = request.headers.get("sec-fetch-site");
     const url = new URL(request.url);
-    // Next may reconstruct request.url using localhost. Host is the browser's
-    // actual destination; do not trust a caller-supplied X-Forwarded-Host.
-    const expectedOrigin = `${url.protocol}//${request.headers.get("host") || url.host}`;
-    if (site === "cross-site" || (origin !== null && origin !== expectedOrigin)) {
+    // Next may reconstruct request.url using localhost or http behind reverse proxies.
+    // Determine the actual protocol and host destination; do not trust caller-supplied X-Forwarded-Host.
+    const proto = (request.headers.get("x-forwarded-proto") || url.protocol.replace(/:$/, "")).toLowerCase();
+    const host = request.headers.get("host") || url.host;
+    const expectedOrigin = `${proto}://${host}`;
+    const configuredAppUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "").replace(/\/$/, "");
+    const allowedOrigins = new Set([expectedOrigin]);
+    if (configuredAppUrl) {
+      try {
+        allowedOrigins.add(new URL(configuredAppUrl).origin);
+      } catch { /* ignore malformed app URL */ }
+    }
+    if (site === "cross-site" || (origin !== null && !allowedOrigins.has(origin))) {
       throw new RequestOriginError("Cross-origin changes are not allowed.");
     }
   }
