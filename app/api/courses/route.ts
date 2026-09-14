@@ -61,7 +61,7 @@ export async function GET(request: Request) {
     if (connected) removeDemoData(userId);
     // Check if courses exist for this tenant; if not, seed demo data for this tenant
     const courseCount = db.prepare("SELECT COUNT(*) as count FROM courses WHERE user_id = ?").get(userId) as { count: number };
-    if (courseCount.count === 0 && !connected && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "")) {
+    if (courseCount.count === 0 && !connected && userId === process.env.AUTH_DEV_USER_ID && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "")) {
       seedDemoData(userId);
     }
 

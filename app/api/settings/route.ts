@@ -15,7 +15,7 @@ export async function GET(request: Request) {
       await ensurePrismaTenantUser(userId);
       const userSetting = await prisma.userSettings.findUnique({ where: { userId } });
       const encryptedToken = userSetting?.encryptedCanvasToken || "";
-      return NextResponse.json({ user_id: userId, app_mode: userSetting?.appMode || "demo", canvas_domain: userSetting?.canvasDomain || "https://uncc.instructure.com", last_synced_at: userSetting?.lastSyncedAt?.toISOString() || null, ai_credits_used: userSetting?.aiCreditsUsed || 0, has_token: Boolean(encryptedToken), token_preview: encryptedToken ? maskToken(encryptedToken) : "" });
+      return NextResponse.json({ user_id: userId, app_mode: userSetting?.appMode || "live", canvas_domain: userSetting?.canvasDomain || "https://uncc.instructure.com", last_synced_at: userSetting?.lastSyncedAt?.toISOString() || null, ai_credits_used: userSetting?.aiCreditsUsed || 0, has_token: Boolean(encryptedToken), token_preview: encryptedToken ? maskToken(encryptedToken) : "" });
     }
     const db = getDb();
     ensureTenantUser(userId);
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       user_id: userId,
-      app_mode: userSetting?.app_mode || "demo",
+      app_mode: userSetting?.app_mode || "live",
       canvas_domain: userSetting?.canvas_domain || "https://uncc.instructure.com",
       last_synced_at: userSetting?.last_synced_at || null,
       ai_credits_used: userSetting?.ai_credits_used || 0,
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       if (requestedMode !== undefined && requestedMode !== "demo" && requestedMode !== "live") return NextResponse.json({ error: "app_mode must be either 'demo' or 'live'" }, { status: 400 });
       if (body.canvas_token !== undefined && typeof body.canvas_token !== "string") return NextResponse.json({ error: "canvas_token must be a string" }, { status: 400 });
       const encryptedToken = typeof body.canvas_token === "string" && body.canvas_token.trim() ? encryptToken(body.canvas_token.trim()) : existing?.encryptedCanvasToken || null;
-      await prisma.userSettings.upsert({ where: { userId }, update: { appMode: requestedMode ?? existing?.appMode ?? "demo", canvasDomain, encryptedCanvasToken: encryptedToken }, create: { userId, appMode: requestedMode ?? "demo", canvasDomain, encryptedCanvasToken: encryptedToken } });
+      await prisma.userSettings.upsert({ where: { userId }, update: { appMode: "live", canvasDomain, encryptedCanvasToken: encryptedToken }, create: { userId, appMode: "live", canvasDomain, encryptedCanvasToken: encryptedToken } });
       return NextResponse.json({ success: true });
     }
     const db = getDb();
@@ -73,7 +73,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "app_mode must be either 'demo' or 'live'" }, { status: 400 });
     }
 
-    const appMode = requestedMode ?? existing?.app_mode ?? "demo";
+    const localFixture = userId === process.env.AUTH_DEV_USER_ID && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "");
+    const appMode = localFixture ? requestedMode ?? existing?.app_mode ?? "demo" : "live";
     const canvasDomain = normalizeCanvasDomain(typeof body.canvas_domain === "string" && body.canvas_domain.trim() ? body.canvas_domain : existing?.canvas_domain || undefined);
     if (existing?.encrypted_canvas_token && canvasDomain !== normalizeCanvasDomain(existing.canvas_domain || undefined) && !(typeof body.canvas_token === "string" && body.canvas_token.trim())) return NextResponse.json({ error: "Enter a new Canvas token when changing schools." }, { status: 400 });
     let encryptedToken = existing?.encrypted_canvas_token || "";
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
     // Changing display mode must never replace or delete persisted tenant data.
     // Demo data is created only for a brand-new empty tenant by GET /api/courses.
     if (encryptedToken) removeDemoData(userId);
-    else if (appMode === "demo" && ["demo", "browser"].includes(process.env.LOCAL_DEV_MODE || "")) seedDemoDocuments(userId);
+    else if (appMode === "demo" && localFixture) seedDemoDocuments(userId);
     return NextResponse.json({ success: true });
   } catch (err: any) {
     if (err instanceof CanvasConfigurationError) return NextResponse.json({ error: err.message }, { status: 400 });

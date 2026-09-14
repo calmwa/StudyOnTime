@@ -84,9 +84,7 @@ export function getSession(request: Request): Session | null {
 
 export class RequestOriginError extends Error {}
 
-export function requireTenantUserId(request: Request): string {
-  const session = getSession(request);
-  if (!session) throw new AuthenticationError();
+export function assertSameOrigin(request: Request): void {
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
     const origin = request.headers.get("origin");
     const site = request.headers.get("sec-fetch-site");
@@ -107,6 +105,12 @@ export function requireTenantUserId(request: Request): string {
       throw new RequestOriginError("Cross-origin changes are not allowed.");
     }
   }
+}
+
+export function requireTenantUserId(request: Request): string {
+  const session = getSession(request);
+  if (!session) throw new AuthenticationError();
+  assertSameOrigin(request);
   return session.userId;
 }
 

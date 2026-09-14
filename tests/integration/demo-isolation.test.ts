@@ -15,6 +15,11 @@ test("connecting Canvas removes only seeded records and empty personal accounts 
   const req=(id:string)=>new Request("http://localhost/api/courses",{headers:{authorization:`Bearer ${createSessionToken({userId:id})}`}});
   try {
     assert.equal((await (await courses.GET(req("a"))).json()).courses.length,0);
+    process.env.LOCAL_DEV_MODE = "browser";
+    process.env.AUTH_DEV_USER_ID = "fixture-user";
+    assert.equal((await (await courses.GET(req("a"))).json()).courses.length,0, "Local fixture mode must not seed a separately authenticated personal account");
+    process.env.LOCAL_DEV_MODE = "";
+    process.env.AUTH_DEV_USER_ID = "";
     seedDemoData("a"); seedDemoData("b");
     db.prepare("INSERT INTO courses (id,user_id,code,name,canvas_id) VALUES ('real','a','ITCS 6156','Real course',999)").run();
     removeDemoData("a");

@@ -1,17 +1,21 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { PreviewContext } from "./PreviewContext";
 import { requestJSON } from "@/lib/client-api";
 interface Policies { sources: { title: string; url: string | null; excerpts: string[] }[]; note: string; }
 export function CoursePolicies({ courseId }: { courseId: string }) {
+  const preview = useContext(PreviewContext);
   const [data, setData] = useState<Policies | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (preview) return;
     const controller = new AbortController();
     setData(null); setError("");
     requestJSON<Policies>(`/api/courses/${encodeURIComponent(courseId)}/policies`, { signal: controller.signal }).then(setData).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [courseId, attempt]);
+  }, [courseId, attempt, preview]);
+  if (preview) return <section aria-label="Late work policy" className="rounded-xl border border-border bg-surface-raised p-4 mt-4"><h3 className="font-semibold text-sm">Late work policy</h3><p className="mt-2 text-sm text-gray-300">Sample policy: weekly reflections may be submitted up to seven days late with a 10% deduction per day. Exams require prior instructor approval for a make-up.</p><p className="mt-2 text-xs text-gray-400">Fictional syllabus example. Real policies come from your own course materials.</p></section>;
   return <section className="rounded-xl border border-border bg-surface-raised p-4 mt-4" aria-label="Late work policy">
     <h3 className="font-semibold text-sm">Late work policy</h3>
     {error ? <p role="alert" className="text-sm mt-2">{error} <button type="button" onClick={() => setAttempt(v => v + 1)} className="underline">Retry</button></p> : !data ? <p className="text-xs text-gray-400 mt-2">Checking available syllabus information…</p> : <>

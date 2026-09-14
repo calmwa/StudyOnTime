@@ -32,7 +32,9 @@ test("API authentication, CSRF, tenant settings and Canvas credential boundaries
         handlers++;
         const options = { method, ...(method === "GET" ? {} : { body: "{}", headers: { "content-type": "application/json" } }) };
         const response = await mod[method](new Request("https://coursepilot.example/api/test", options), { params: Promise.resolve({ id: "victim-id" }) });
-        assert.equal(response.status, relative.includes("jobs/process") ? 503 : 401, `${relative} ${method} must reject anonymous callers`);
+        // Public preview logout only clears its own cookie; it needs no tenant session.
+        const publicLogout = relative === "demo/session/route.ts" && method === "DELETE";
+        assert.equal(response.status, publicLogout ? 200 : relative.includes("jobs/process") ? 503 : 401, `${relative} ${method} must enforce its authentication boundary`);
         if (method !== "GET" && !relative.includes("jobs/process")) {
           mutations++;
           const crossSite = new Request("https://coursepilot.example/api/test", { ...options, headers: { authorization: `Bearer ${token}`, origin: "https://attacker.example", "content-type": "application/json" } });

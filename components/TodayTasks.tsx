@@ -37,6 +37,7 @@ interface TodayTasksProps {
   onOpenTask: (task: StudyTask) => void;
   onAddTask: (title: string, courseId: string, minutes: number) => Promise<void>;
   courses: { id: string; code: string; color: string }[];
+  allowScheduling?: boolean;
   onOpenScheduler?: () => void;
   onRefreshTasks?: () => Promise<void>;
 }
@@ -48,6 +49,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
   onOpenTask,
   onAddTask,
   courses,
+  allowScheduling = true,
   onOpenScheduler,
   onRefreshTasks,
 }) => {
@@ -143,6 +145,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">Today&apos;s Study Plan</h2>
           </div>
           <div className="flex items-center space-x-1.5">
+            {allowScheduling && <>
             {/* Weekly Scheduler button */}
             {onOpenScheduler && (
               <button
@@ -184,6 +187,8 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
               )}
               <span className="hidden sm:inline">Reschedule</span>
             </button>
+
+            </>}
 
             {/* Add Task button */}
             <button
@@ -235,7 +240,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
               className="w-full px-3 py-1.5 bg-background border border-border rounded-md text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500"
               autoFocus
             />
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <select
                 aria-label="Course"
                 value={effectiveCourseId}
@@ -291,14 +296,14 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
         {tasks.length === 0 ? (
           <div className="py-6 text-center space-y-2">
             <p className="text-xs text-gray-500">No study tasks scheduled for today.</p>
-            <button
+            {allowScheduling && <button
               onClick={handleAutoGenerate}
               disabled={isGenerating}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 rounded-lg text-xs font-semibold transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Generate AI Study Plan</span>
-            </button>
+            </button>}
           </div>
         ) : (
           tasks.map((task) => {

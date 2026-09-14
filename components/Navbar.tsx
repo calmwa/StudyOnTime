@@ -2,15 +2,13 @@
 
 import React, { useEffect, useRef } from "react";
 import { Show, SignInButton, UserButton } from "@clerk/nextjs";
-import { GraduationCap, RefreshCw, Settings, ShieldCheck, School } from "lucide-react";
+import { GraduationCap, RefreshCw, Settings, School } from "lucide-react";
 import { NotificationCenter } from "@/components/NotificationCenter";
 
 interface NavbarProps {
-  appMode: "demo" | "live";
   lastSyncedAt: string | null;
   hasToken: boolean;
   universityName?: string;
-  onToggleMode: (newMode: "demo" | "live") => void;
   onSyncCanvas: () => Promise<void>;
   onOpenSettings: () => void;
   onOpenOnboarding: () => void;
@@ -33,11 +31,9 @@ function AccountControls() {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  appMode,
   lastSyncedAt,
   hasToken,
   universityName = "Your university",
-  onToggleMode,
   onSyncCanvas,
   onOpenSettings,
   onOpenOnboarding,
@@ -68,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <GraduationCap className="h-6 w-6 text-black" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <span className="block text-base font-bold tracking-tight text-white sm:text-lg">Canvas CoursePilot</span>
+            <span className="block text-base font-bold tracking-tight text-white sm:text-lg">Study On Time</span>
             <button
               type="button"
               onClick={onOpenOnboarding}
@@ -82,26 +78,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end sm:gap-3">
-          <div role="group" aria-label="Data mode" className="flex items-center rounded-lg border border-border bg-surface-raised p-1">
-            {!hasToken && <button
-              type="button"
-              aria-pressed={appMode === "demo"}
-              onClick={() => onToggleMode("demo")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${appMode === "demo" ? "bg-emerald-500/20 text-emerald-300" : "text-gray-400 hover:text-gray-200"}`}
-            >
-              Demo Mode
-            </button>}
-            <button
-              type="button"
-              aria-pressed={appMode === "live"}
-              onClick={() => hasToken ? onToggleMode("live") : onOpenOnboarding()}
-              className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${appMode === "live" ? "bg-blue-500/20 text-blue-300" : "text-gray-400 hover:text-gray-200"}`}
-            >
-              Live Canvas
-              {hasToken && <ShieldCheck className="h-3 w-3 text-blue-400" aria-hidden="true" />}
-            </button>
-          </div>
-
           {!hasToken && (
             <button
               type="button"
@@ -113,7 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {appMode === "live" && (
+          {hasToken && (
             <button
               type="button"
               onClick={onSyncCanvas}
