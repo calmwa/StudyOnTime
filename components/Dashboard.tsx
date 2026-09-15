@@ -122,7 +122,12 @@ export default function Dashboard() {
       await fetchDashboardData();
       if (result.errors?.length) setNotice(`Some Canvas resources could not sync: ${result.errors.join("; ")}`);
       else if (result.cached) setNotice("Your Canvas data was synced recently. Please try again after the sync window.");
-    } catch (error) { reportError(error); throw error; }
+    } catch (error) {
+      // Partial syncs can retain courses/resources even when the API reports an
+      // error. Load those records before presenting the actionable failure.
+      await fetchDashboardData();
+      reportError(error); throw error;
+    }
     finally { setIsSyncing(false); }
   };
 

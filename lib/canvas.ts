@@ -1,3 +1,5 @@
+import { saveCanvasGradebook } from "./canvas-prisma-snapshot";
+import { logCanvasSyncFailure, canvasPersistenceMessage } from "./canvas-sync-errors";
 import { UNIVERSITIES } from "./universities";
 import { saveCanvasSyllabus } from "./syllabus-source";
 import { getDb, DEFAULT_USER_ID } from "./db";
@@ -56,6 +58,7 @@ export interface CanvasAnnouncement {
   posted_at: string;
   author?: { display_name: string };
   context_code: string;
+  locked_for_user?: boolean;
 }
 
 export interface CanvasFile {
@@ -153,9 +156,10 @@ function canvasHeaders(token: string): HeadersInit {
 
 function nextLink(header: string | null): string | undefined {
   if (!header) return undefined;
-  for (const part of header.split(",")) {
-    const match = part.match(/^\s*<([^>]+)>\s*;\s*rel=(?:"next"|next)(?:\s*;.*)?$/i);
-    if (match) return match[1];
+  for (const part of header.split(/,(?=\s*<)/)) {
+    const link = part.match(/^\s*<([^>]+)>/);
+    const relation = part.match(/;\s*rel\s*=\s*(?:"([^"]+)"|([^;\s]+))/i);
+    if (link && (relation?.[1] || relation?.[2] || "").split(/\s+/).includes("next")) return link[1];
   }
 }
 
@@ -173,7 +177,8 @@ async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: 
 
   while (url) {
     if (visited.size >= 100) throw new CanvasApiError(`Canvas returned too many pages for ${resource}.`, 502);
-    const parsed = new URL(url);
+    const parsed = new URL(url, initialUrl);
+    url = parsed.href;
     if (parsed.origin !== origin || !parsed.pathname.startsWith("/api/v1/")) {
       throw new CanvasApiError(`Canvas returned an unsafe pagination link for ${resource}.`, 502);
     }
@@ -270,9 +275,9 @@ export async function fetchCanvasCourses(
   const token = resolveToken(rawToken);
   const base = normalizeCanvasDomain(domain);
   const courses = await fetchCanvasPages<CanvasCourse>(`${base}/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&include[]=syllabus_body&per_page=100`, token, "Canvas courses", deadline);
-  const valid = courses.filter(c => c && Number.isSafeInteger(c.id) && c.id > 0 && typeof c.name === "string" && typeof c.course_code === "string");
+  const valid = courses.filter(c => c && Number.isSafeInteger(c.id) && c.id > 0 && typeof c.name === "string" && (c.course_code == null || typeof c.course_code === "string"));
   if (valid.length !== courses.length) warnings?.push(`${courses.length - valid.length} Canvas course(s) were inaccessible or incomplete and were skipped. Existing courses were kept.`);
-  return valid;
+  return valid.map(course => ({ ...course, course_code: course.course_code || course.name, term: { name: typeof course.term?.name === "string" ? course.term.name : "Current Term" } }));
 }
 
 /**
@@ -316,24 +321,30 @@ export async function fetchCanvasAnnouncements(
   courseIds: number[],
   rawToken: string,
   domain: string = DEFAULT_UNCC_DOMAIN,
-  deadline?: number
+  deadline?: number,
+  warnings?: string[]
 ): Promise<CanvasAnnouncement[]> {
   if (courseIds.length === 0) return [];
   const token = resolveToken(rawToken);
   const base = normalizeCanvasDomain(domain);
   const announcements: CanvasAnnouncement[] = [];
-  // Bound URL size for users enrolled in unusually large numbers of courses.
-  for (let offset = 0; offset < courseIds.length; offset += 50) {
-    const params = new URLSearchParams({ per_page: "100" });
-    for (const id of courseIds.slice(offset, offset + 50)) params.append("context_codes[]", `course_${id}`);
-    announcements.push(...await fetchCanvasPages<CanvasAnnouncement>(
-      `${base}/api/v1/announcements?${params.toString()}`,
-      token,
-      "Canvas announcements", deadline
-    ));
-  }
-  if (announcements.some(item => !item || !Number.isSafeInteger(item.id) || item.id <= 0 || typeof item.title !== "string" || typeof item.context_code !== "string" || typeof item.message !== "string" || !Number.isFinite(Date.parse(item.posted_at)))) {
-    throw new CanvasApiError("Canvas returned incomplete announcements. Existing announcements were kept.", 502);
+  // Canvas requires announcement access to every requested course. Isolate each
+  // course so one permission restriction cannot hide the others' announcements.
+  for (const courseId of courseIds) {
+    try {
+      const params = new URLSearchParams({ per_page: "100", "context_codes[]": `course_${courseId}`, active_only: "true" });
+      const snapshot = await fetchCanvasPages<CanvasAnnouncement>(`${base}/api/v1/announcements?${params}`, token, `announcements for course ${courseId}`, deadline);
+      const visible = snapshot.filter(item => item?.locked_for_user !== true);
+      // Locked topics legitimately have null posted_at. Never invent a date or
+      // reveal locked content; validate every accessible record before saving.
+      if (visible.some(item => !item || !Number.isSafeInteger(item.id) || item.id <= 0 || typeof item.title !== "string" || item.context_code !== `course_${courseId}` || typeof item.message !== "string" || !Number.isFinite(Date.parse(item.posted_at)))) {
+        throw new CanvasApiError("Canvas returned incomplete announcements. Existing announcements were kept.", 502);
+      }
+      announcements.push(...visible);
+    } catch (error) {
+      if (!warnings) throw error;
+      warnings.push(`Announcements for course ${courseId}: ${error instanceof CanvasApiError ? error.message : "Unable to retrieve announcements; existing data was kept."}`);
+    }
   }
   return announcements;
 }
@@ -383,7 +394,7 @@ export async function syncCanvasToDatabase(
   selectedCourseIds?: number[],
   userId: string = DEFAULT_USER_ID,
   forceSync: boolean = false
-): Promise<{ syncedCoursesCount: number; cached?: boolean; errors: string[] }> {
+): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
   if (isMysqlConfigured()) return syncCanvasToPrisma(rawToken, domain, selectedCourseIds, userId, forceSync);
   const db = getDb();
   const token = resolveToken(rawToken);
@@ -513,14 +524,15 @@ export async function syncCanvasToDatabase(
       await saveCanvasSyllabus(userId, courseLocalId, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
       syncedCount++;
     } catch (err: any) {
-      errors.push(`Course ${c.name}: ${err instanceof CanvasApiError ? err.message : "Unable to save course data; retry sync."}`);
+      logCanvasSyncFailure(err, { userId, courseId: c.id, courseName: c.name, operation: "sqlite.course_snapshot" });
+      errors.push(`Course ${c.name}: ${err instanceof CanvasApiError ? err.message : canvasPersistenceMessage(err)}`);
     }
   }
 
   // Fetch announcements
   try {
     const rawIds = coursesToSync.map((c) => c.id);
-    const announcements = await fetchCanvasAnnouncements(rawIds, token, domain, deadline);
+    const announcements = await fetchCanvasAnnouncements(rawIds, token, domain, deadline, errors);
     for (const ann of announcements) {
       const courseCanvasId = parseInt(ann.context_code.replace("course_", ""), 10);
       const courseRow = db.prepare("SELECT id FROM courses WHERE user_id = ? AND canvas_id = ?").get(userId, courseCanvasId) as { id: string } | undefined;
@@ -545,7 +557,8 @@ export async function syncCanvasToDatabase(
       }
     }
   } catch (err: any) {
-    errors.push(`Announcements: ${err instanceof CanvasApiError ? err.message : "Unable to save announcements; retry sync."}`);
+    logCanvasSyncFailure(err, { userId, operation: "sqlite.announcements" });
+    errors.push(`Announcements: ${err instanceof CanvasApiError ? err.message : canvasPersistenceMessage(err)}`);
   }
 
   if (errors.length === 0) {
@@ -566,7 +579,7 @@ export async function syncCanvasToDatabase(
   return { syncedCoursesCount: syncedCount, errors };
 }
 
-async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean): Promise<{ syncedCoursesCount: number; cached?: boolean; errors: string[] }> {
+async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
   const token = resolveToken(rawToken);
   const setting = await prisma.userSettings.findUnique({ where: { userId }, select: { lastSyncedAt: true } });
   if (!forceSync && setting?.lastSyncedAt && Date.now() - setting.lastSyncedAt.getTime() < 10 * 60 * 1000) return { syncedCoursesCount: 0, cached: true, errors: [] };
@@ -575,34 +588,54 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
   const allCourses = await fetchCanvasCourses(token, domain, deadline, errors);
   const coursesToSync = selectedCourseIds === undefined ? allCourses : allCourses.filter((c) => selectedCourseIds.includes(c.id));
   let syncedCoursesCount = 0;
+  let savedCoursesCount = 0;
   for (let i = 0; i < coursesToSync.length; i++) {
     if (Date.now() >= deadline) { errors.push(`${coursesToSync.length - i} course(s) remain after the sync time limit. Retry to continue.`); break; }
-    const c = coursesToSync[i]; const courseLocalId = `course-canvas-${c.id}-${userId}`;
+    const c = coursesToSync[i];
+    const context = { userId, courseId: c.id, courseName: c.name, operation: "course.upsert", resourceId: c.id, fields: {} as Record<string, number | string | boolean | null> };
     try {
+      const canvasGrade = canvasCourseGrade(c);
+      const courseData = { code: c.course_code, name: c.name, term: c.term?.name || "Current Term", ...canvasGrade };
+      context.fields = { codeBytes: Buffer.byteLength(c.course_code), nameBytes: Buffer.byteLength(c.name), termBytes: Buffer.byteLength(courseData.term) };
+      // Resolve by Canvas identity AND owner. Existing/migrated local IDs are
+      // retained and a different student can import the same Canvas course.
+      const course = await prisma.course.upsert({
+        where: { userId_canvasId: { userId, canvasId: c.id } }, update: courseData,
+        create: { id: `course-canvas-${c.id}-${userId}`, userId, canvasId: c.id, color: COURSE_PALETTE[i % COURSE_PALETTE.length], ...courseData },
+      });
+      savedCoursesCount++;
+      context.operation = "assignment_groups.fetch";
       const groups = await fetchCourseAssignmentGroups(c.id, token, domain, deadline);
+      // Keep the complete gradebook snapshot atomic, but preserve the course
+      // itself if its assignments are inaccessible or cannot be saved.
       await prisma.$transaction(async (tx) => {
-        const canvasGrade = canvasCourseGrade(c);
-        const course = await tx.course.upsert({ where: { id: courseLocalId }, update: { canvasId: c.id, code: c.course_code, name: c.name, term: c.term?.name || "Current Term", ...canvasGrade }, create: { id: courseLocalId, userId, canvasId: c.id, code: c.course_code, name: c.name, term: c.term?.name || "Current Term", color: COURSE_PALETTE[i % COURSE_PALETTE.length], ...canvasGrade } });
-        for (const group of groups) {
-          const categoryId = `cat-canvas-${group.id}-${userId}`;
-          await tx.assignmentCategory.upsert({ where: { id: categoryId }, update: { name: group.name, weight: group.group_weight || 0 }, create: { id: categoryId, userId, courseId: course.id, canvasId: group.id, name: group.name, weight: group.group_weight || 0 } });
-          for (const asg of group.assignments || []) {
-            const name = asg.name.toLowerCase(); const assignmentType = name.includes("exam") || name.includes("midterm") || name.includes("final") ? "exam" : name.includes("quiz") ? "quiz" : name.includes("project") ? "project" : name.includes("reading") || name.includes("critique") ? "reading" : "assignment";
-            await tx.assignment.upsert({ where: { id: `asg-canvas-${asg.id}-${userId}` }, update: { name: asg.name, description: asg.description || "", categoryId, dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, pointsPossibleKnown: asg.points_possible != null, ...(asg.submission && "score" in asg.submission ? { scoreReceived: asg.submission.score ?? null, isGraded: asg.submission.score != null } : {}), ...canvasAssignmentStatus(asg), assignmentType }, create: { id: `asg-canvas-${asg.id}-${userId}`, userId, courseId: course.id, categoryId, canvasId: asg.id, name: asg.name, description: asg.description || "", dueAt: asg.due_at ? new Date(asg.due_at) : null, pointsPossible: asg.points_possible ?? 0, pointsPossibleKnown: asg.points_possible != null, scoreReceived: asg.submission?.score ?? null, isGraded: asg.submission?.score != null, assignmentType, ...canvasAssignmentStatus(asg) } });
-          }
-        }
+        await saveCanvasGradebook(tx, userId, course.id, groups, (operation, resourceId, fields) => {
+          context.operation = operation; context.resourceId = resourceId; context.fields = fields;
+        });
+        context.operation = "gradebook.transaction.commit";
       }, { maxWait: 5_000, timeout: Math.max(1, Math.min(30_000, deadline - Date.now())) });
-      await saveCanvasSyllabus(userId, courseLocalId, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
+      context.operation = "syllabus.save"; context.resourceId = c.id;
+      context.fields = { syllabusBytes: Buffer.byteLength(c.syllabus_body || "") };
+      await saveCanvasSyllabus(userId, course.id, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
       syncedCoursesCount++;
-    } catch (error) { errors.push(`Course ${c.name}: ${error instanceof CanvasApiError ? error.message : "Unable to save course data; retry sync."}`); }
-  }
-  try {
-    const announcements = await fetchCanvasAnnouncements(coursesToSync.map((c) => c.id), token, domain, deadline);
-    for (const ann of announcements) {
-      const canvasId = Number(ann.context_code.replace("course_", "")); const course = await prisma.course.findFirst({ where: { userId, canvasId } }); if (!course) continue;
-      await prisma.announcement.upsert({ where: { id: `ann-canvas-${ann.id}-${userId}` }, update: { title: ann.title, message: ann.message.replace(/<[^>]*>?/gm, ""), postedAt: new Date(ann.posted_at), authorName: ann.author?.display_name || "Course Instructor" }, create: { id: `ann-canvas-${ann.id}-${userId}`, userId, courseId: course.id, canvasId: ann.id, title: ann.title, message: ann.message.replace(/<[^>]*>?/gm, ""), postedAt: new Date(ann.posted_at), authorName: ann.author?.display_name || "Course Instructor" } });
+    } catch (error) {
+      logCanvasSyncFailure(error, context);
+      errors.push(`Course ${c.name}: ${error instanceof CanvasApiError ? error.message : canvasPersistenceMessage(error)}`);
     }
-  } catch (error) { errors.push(`Announcements: ${error instanceof CanvasApiError ? error.message : "Unable to save course data; retry sync."}`); }
+  }
+  const announcements = await fetchCanvasAnnouncements(coursesToSync.map((c) => c.id), token, domain, deadline, errors);
+  for (const ann of announcements) {
+    const canvasId = Number(ann.context_code.replace("course_", ""));
+    try {
+      const course = await prisma.course.findUnique({ where: { userId_canvasId: { userId, canvasId } } });
+      if (!course) continue;
+      const data = { title: ann.title, message: ann.message.replace(/<[^>]*>?/gm, ""), postedAt: new Date(ann.posted_at), authorName: ann.author?.display_name || "Course Instructor" };
+      await prisma.announcement.upsert({ where: { userId_canvasId: { userId, canvasId: ann.id }, courseId: course.id }, update: data, create: { id: `ann-canvas-${ann.id}-${userId}`, userId, courseId: course.id, canvasId: ann.id, ...data } });
+    } catch (error) {
+      logCanvasSyncFailure(error, { userId, courseId: canvasId, resourceId: ann.id, operation: "announcement.upsert", fields: { titleBytes: Buffer.byteLength(ann.title), messageBytes: Buffer.byteLength(ann.message) } });
+      errors.push(`Announcements for course ${canvasId}: ${canvasPersistenceMessage(error)}`);
+    }
+  }
   if (errors.length === 0) await prisma.userSettings.upsert({ where: { userId }, update: { lastSyncedAt: new Date(), appMode: "live" }, create: { userId, lastSyncedAt: new Date(), appMode: "live" } });
-  return { syncedCoursesCount, errors };
+  return { syncedCoursesCount, savedCoursesCount, errors };
 }

@@ -1,6 +1,6 @@
 const { loadEnvConfig } = require("@next/env");
 const { lookup } = require("node:dns/promises");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const { X509Certificate } = require("node:crypto");
 const path = require("node:path");
 
@@ -37,6 +37,15 @@ async function main() {
     console.log(`Connected to ${url.hostname}:${url.port || "3306"}.`);
     console.log(`TLS: ${tls[0]?.Value || "local unencrypted connection"}`);
     console.log(`Tables found: ${Number(tables[0]?.table_count || 0)}. Prisma migration history: ${Number(tables[0]?.history_count || 0) > 0 ? "present" : "absent"}.`);
+    const committed = readdirSync(path.resolve("prisma/migrations")).filter(name => /^\d{14}_/.test(name));
+    const history = Number(tables[0]?.history_count || 0) > 0
+      ? await prisma.$queryRawUnsafe("SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations") : [];
+    const applied = new Set(history.filter(row => row.finished_at && !row.rolled_back_at).map(row => row.migration_name));
+    const pending = committed.filter(name => !applied.has(name));
+    if (pending.length) {
+      console.error(`Database schema is behind this application: ${pending.join(", ")}. Run prisma migrate deploy with this database environment before releasing the app.`);
+      process.exitCode = 1;
+    } else console.log("All committed database migrations are applied.");
     console.log("Read-only check complete. No application records or schema were changed.");
   } catch (error) {
     // Prisma error messages can contain connection details; do not print them.

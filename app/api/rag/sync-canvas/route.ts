@@ -34,9 +34,12 @@ export async function POST(request: Request) {
           const response = await fetch(fileUrl, { headers: { Authorization: `Bearer ${token}`, Accept: "*/*" }, redirect: "error", signal: AbortSignal.timeout(30_000) }); if (!response.ok) throw new Error(`download returned ${response.status}`);
           const buffer = await readBoundedResponse(response, MAX_FILE_BYTES); if (buffer.byteLength > MAX_FILE_BYTES) { results.push({ file_name: file.display_name, status: "skipped", reason: "file exceeds 15 MB limit" }); continue; }
           const { text, format } = await extractDocumentText(buffer, file.display_name, file.content_type); const content = text.trim(); if (content.length < 20) { results.push({ file_name: file.display_name, status: "skipped", reason: "no usable text" }); continue; }
-          const hash = createHash("sha256").update(buffer).digest("hex"); const documentId = `doc-${createHash("sha256").update(userId + ":" + course.id + ":" + hash).digest("hex")}`; const fileName = file.display_name.slice(0, 255); const contentType = file.content_type || `application/${format}`;
+          const hash = createHash("sha256").update(buffer).digest("hex");
+          const existing = await prisma.document.findUnique({ where: { userId_canvasFileId: { userId, canvasFileId: file.id } }, select: { id: true, courseId: true } });
+          if (existing && existing.courseId !== course.id) throw new Error("Canvas file belongs to a different course");
+          const documentId = existing?.id || `doc-${createHash("sha256").update(`${userId}:${course.id}:canvas-file:${file.id}`).digest("hex")}`; const fileName = file.display_name.slice(0, 255); const contentType = file.content_type || `application/${format}`;
           const storedPath = await storeDocument(userId, documentId, buffer, contentType);
-      await prisma.document.upsert({ where: { id: documentId }, update: { storedPath, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength, canvasFileId: file.id }, create: { storedPath, id: documentId, userId, courseId: course.id, canvasFileId: file.id, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength } });
+      await prisma.document.upsert({ where: { userId_canvasFileId: { userId, canvasFileId: file.id }, courseId: course.id }, update: { storedPath, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength, canvasFileId: file.id }, create: { storedPath, id: documentId, userId, courseId: course.id, canvasFileId: file.id, fileName, fileHash: hash, canvasUrl: file.url, contentType, sizeBytes: buffer.byteLength } });
           const chunks = chunkText(content); await prisma.$transaction(async (tx) => { await tx.documentChunk.deleteMany({ where: { documentId, userId } }); if (chunks.length) await tx.documentChunk.createMany({ data: chunks.map((chunk, index) => ({ id: `${documentId}-${index}`, userId, documentId, courseId: course.id, chunkIndex: index, content: chunk, tokenCount: chunk.split(/\s+/).length })) }); });
           results.push({ file_name: file.display_name, status: "indexed", chunks: chunks.length });
         } catch (error) { results.push({ file_name: file.display_name, status: "error", reason: "File processing failed; check its size and format." }); }
@@ -64,8 +67,10 @@ export async function POST(request: Request) {
         const content = text.trim();
         if (content.length < 20) { results.push({ file_name: file.display_name, status: "skipped", reason: "no usable text" }); continue; }
         const hash = createHash("sha256").update(buffer).digest("hex");
-        const documentId = `doc-${createHash("sha256").update(userId + ":" + course.id + ":" + hash).digest("hex")}`;
-        db.prepare(`INSERT INTO documents (id,user_id,course_id,canvas_file_id,file_name,file_hash,canvas_url,content_type,size_bytes) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,canvas_url=excluded.canvas_url,size_bytes=excluded.size_bytes`).run(documentId, userId, course.id, file.id, file.display_name.slice(0, 255), hash, file.url, file.content_type || `application/${format}`, buffer.byteLength);
+        const existing = db.prepare("SELECT id,course_id FROM documents WHERE user_id=? AND canvas_file_id=?").get(userId, file.id) as { id: string; course_id: string } | undefined;
+        if (existing && existing.course_id !== course.id) throw new Error("Canvas file belongs to a different course");
+        const documentId = existing?.id || `doc-${createHash("sha256").update(`${userId}:${course.id}:canvas-file:${file.id}`).digest("hex")}`;
+        db.prepare(`INSERT INTO documents (id,user_id,course_id,canvas_file_id,file_name,file_hash,canvas_url,content_type,size_bytes) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,file_hash=excluded.file_hash,canvas_url=excluded.canvas_url,size_bytes=excluded.size_bytes,content_type=excluded.content_type`).run(documentId, userId, course.id, file.id, file.display_name.slice(0, 255), hash, file.url, file.content_type || `application/${format}`, buffer.byteLength);
         const chunks = chunkText(content);
         const tx = db.transaction(() => {
           db.prepare("DELETE FROM document_chunks WHERE document_id = ? AND user_id = ?").run(documentId, userId);

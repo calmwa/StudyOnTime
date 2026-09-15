@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:local": "node scripts/local-dev.cjs",
-    "build": "node scripts/check-hosted-build.cjs && prisma generate && next build",
+    "build": "node scripts/check-hosted-build.cjs && node scripts/deploy-production-db.cjs && prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/*.test.ts",

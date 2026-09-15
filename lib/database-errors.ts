@@ -5,6 +5,9 @@ const connectionCodes = new Set(["1040", "1042", "1043", "1044", "1045", "1049",
 export function databaseErrorResponse(error: unknown): Response | null {
   if (!error || typeof error !== "object") return null;
   const failure = error as { code?: unknown; meta?: { code?: unknown } };
+  if (failure.code === "P2021" || failure.code === "P2022") {
+    return Response.json({ success: false, code: "DATABASE_SCHEMA_MISMATCH", error: "The site's database needs an update. Please contact the site administrator." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   const unavailable = unavailableCodes.has(String(failure.code)) ||
     (failure.code === "P2010" && connectionCodes.has(String(failure.meta?.code)));
   if (!unavailable) return null;

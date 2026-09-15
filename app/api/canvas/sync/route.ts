@@ -8,6 +8,8 @@ import { decryptToken } from "@/lib/crypto";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 import { enqueueCanvasSync } from "@/lib/jobs";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -60,7 +62,11 @@ export async function POST(req: Request) {
       INSERT INTO user_settings (user_id, app_mode) VALUES (?, 'live')
       ON CONFLICT(user_id) DO UPDATE SET app_mode='live'
     `).run(userId);
-    return NextResponse.json({ success: true, ...result });
+    if (result.errors.length) {
+      const partial = (result.savedCoursesCount ?? result.syncedCoursesCount) > 0;
+      return NextResponse.json({ success: false, partial, ...result, error: `Some Canvas resources could not sync: ${result.errors.join("; ")}` }, { status: partial ? 207 : 502 });
+    }
+    return NextResponse.json({ success: true, partial: false, ...result });
   } catch (err: unknown) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;
