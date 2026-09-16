@@ -4,6 +4,8 @@ September 10: five real Canvas courses and grade totals verified; points-based g
 
 # Release roadmap
 
+Study Buddy product direction and workflow priorities: [approved assignment-first plan](docs/STUDY-BUDDY-PRODUCT-DIRECTION.md). Use this as the reference for future Study Buddy work; implementation and release status remain separate.
+
 Academic Copilot helps students turn Canvas assignments and course material into a realistic study routine. The next release should prove that daily workflow before adding more services or opening registration widely.
 
 ## Current local milestone
