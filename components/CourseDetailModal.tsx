@@ -8,7 +8,7 @@ import { courseTitleLabel, courseCodeLabel } from "@/lib/course-display";
 import { assignmentStatus, assignmentPointsLabel } from "@/lib/assignment-overview";
 
 import React, { useState, useEffect } from "react";
-import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award } from "lucide-react";
+import { X, Sliders, RotateCcw, Target, Sparkles, CheckCircle2, AlertCircle, Award, ChevronDown } from "lucide-react";
 import { CourseData } from "./CourseCard";
 import { calculateCourseGrades } from "@/lib/grades";
 
@@ -17,6 +17,15 @@ interface CourseDetailModalProps {
   onClose: () => void;
   onUpdateSimulatedScore: (assignmentId: string, simulatedScore: number | null) => Promise<void>;
   onResetSimulations: (courseId: string) => Promise<void>;
+}
+
+function gradedPercentageColor(percentage: number): string {
+  if (percentage <= 0) return "bg-red-950/80 text-red-300 border-red-900/70";
+  if (percentage < 60) return "bg-rose-500/10 text-rose-400 border-rose-500/20";
+  if (percentage < 70) return "bg-orange-500/10 text-orange-400 border-orange-500/20";
+  if (percentage < 80) return "bg-amber-500/10 text-amber-400 border-amber-500/20";
+  if (percentage < 90) return "bg-lime-500/10 text-lime-400 border-lime-500/20";
+  return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
 }
 
 export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
@@ -29,6 +38,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   const [simScores, setSimScores] = useState<Record<string, number>>({});
   const [isUpdating, setIsUpdating] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSimulatorExpanded, setIsSimulatorExpanded] = useState(false);
 
   // Initialize sliders with existing simulated score or default 85%
   useEffect(() => {
@@ -196,15 +206,26 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
           {/* Interactive What-If Simulator Section */}
           <div className="p-5 rounded-xl bg-surface-raised/70 border border-border space-y-4">
             {saveError && <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{saveError}</div>}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Sliders className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <h3 className="text-sm font-bold text-white">&quot;What-If&quot; Grade Simulator</h3>
-                  <p className="text-xs text-gray-400">Drag sliders on upcoming assignments to simulate your final grade</p>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  aria-expanded={isSimulatorExpanded}
+                  aria-controls="what-if-simulator-content"
+                  onClick={() => setIsSimulatorExpanded((expanded) => !expanded)}
+                  className="flex w-full items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <Sliders aria-hidden="true" className="w-5 h-5 shrink-0 text-emerald-400" />
+                  <span className="flex-1">
+                    <span className="block text-sm font-bold text-white">&quot;What-If&quot; Grade Simulator</span>
+                    <span className="block text-xs font-normal text-gray-400">{isSimulatorExpanded ? "Drag sliders on upcoming assignments to simulate your final grade" : "Expand to adjust your simulated grades"}</span>
+                  </span>
+                  <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${isSimulatorExpanded ? "rotate-180" : ""}`} />
+                </button>
+              </h3>
+              {isSimulatorExpanded && (
               <button
+                type="button"
                 onClick={handleReset}
                 disabled={isUpdating}
                 className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-xs font-medium text-gray-300 hover:text-white transition-colors"
@@ -212,10 +233,11 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Simulation</span>
               </button>
+              )}
             </div>
 
             {/* Sliders for uncompleted assignments */}
-            <div className="space-y-4 pt-2">
+            <div id="what-if-simulator-content" hidden={!isSimulatorExpanded} className="space-y-4 pt-2">
               {course.categories.map((cat: any) => {
                 const uncompleted = cat.assignments?.filter((a: any) => !a.is_graded && !a.is_excused && !a.omit_from_final_grade && a.points_possible > 0) || [];
                 uncompleted.sort((a: any, b: any) => compareAssignmentDeadlines(a, b, now));
@@ -296,7 +318,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     ) : (
                       [...(cat.assignments || [])].sort((a, b) => compareAssignmentDeadlines(a, b, now)).map((asg: any) => {
                         const isGraded = Boolean(asg.is_graded);
-                        const pct = isGraded && asg.points_possible > 0
+                        const pct = isGraded && Number.isFinite(asg.score_received) && asg.points_possible > 0
                           ? Math.round((asg.score_received / asg.points_possible) * 100)
                           : null;
 
@@ -320,7 +342,11 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                                 <div className="text-right">
                                   <span className="font-bold text-white">{asg.score_received}</span>
                                   <span className="text-gray-500"> / {asg.points_possible}</span>
-                                  {pct !== null && <span className="ml-1.5 text-emerald-400 font-semibold">({pct}%)</span>}
+                                  {pct !== null && (
+                                    <span className={`ml-1.5 inline-block rounded border px-1.5 py-0.5 font-semibold ${gradedPercentageColor(pct)}`}>
+                                      {pct}%
+                                    </span>
+                                  )}
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-amber-400/90 font-sans px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
