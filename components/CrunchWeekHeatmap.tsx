@@ -200,11 +200,16 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
     <div className="glass-panel rounded-xl p-5 border border-border">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <div className="flex items-center space-x-2">
-          <Activity className="w-5 h-5 text-emerald-400" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-            Semester Workload & Crunch Week Heatmap
-          </h2>
+        <div>
+          <div className="flex items-center space-x-2">
+            <Activity className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+              Semester Workload & Crunch Week Heatmap
+            </h2>
+          </div>
+          <p className="mt-2 text-xs text-white">
+            Click or tap a week below to view its full assignment list.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
           <span className="flex items-center space-x-1">
