@@ -190,7 +190,7 @@ test("token verification is acknowledged before slow course discovery finishes",
   await page.locator('input[type="password"]').fill("fixture-pat");
   await page.getByRole("button", { name: "Test Connection", exact: true }).click();
   try {
-    await expect(page.getByRole("status")).toContainText("Token verified and saved. Loading courses");
+    await expect(page.getByRole("status").filter({ hasText: "Token verified and saved. Loading courses" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Loading courses…", exact: true })).toBeDisabled();
   } finally { releaseCourses(); }
   await expect(page.getByText("Connected as Fixture Student")).toBeVisible();

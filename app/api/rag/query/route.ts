@@ -1,3 +1,4 @@
+import { studyBuddyUnavailable } from "@/lib/study-buddy-release";
 import { requestBudgetResponse } from "@/lib/request-budget";
 import { NextResponse } from "next/server";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
@@ -10,6 +11,8 @@ import { rankChunks, RetrievedChunk } from "@/lib/rag";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  const paused = studyBuddyUnavailable();
+  if (paused) return paused;
   try {
     const userId = requireTenantUserId(request);
     const body = await request.json();

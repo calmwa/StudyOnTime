@@ -30,7 +30,8 @@ test("timeline opens overdue zero-point work and shows source requirements", asy
 
 test("semester workload cards open the same assignment overview", async ({ page }) => {
   await page.goto("/");
-  const card = page.getByTestId("semester-workload-assignment-card").first();
+  await page.getByTestId("semester-workload-heatmap").locator('button[aria-current="date"]').click();
+  const card = page.getByTestId("semester-workload-assignment-card").first().getByRole("button");
   await expect(card).toBeVisible();
   await card.click();
   await expect(page.getByRole("dialog")).toContainText("Assignment overview");

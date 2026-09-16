@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
-      const rows = await prisma.studyTask.findMany({ where: { userId }, orderBy: [{ scheduledDate: "asc" }, { isCompleted: "asc" }], include: { course: { select: { code: true, name: true, color: true } } } });
+      const rows = await prisma.studyTask.findMany({ where: { userId, course: { isHidden: false } }, orderBy: [{ scheduledDate: "asc" }, { isCompleted: "asc" }], include: { course: { select: { code: true, name: true, color: true } } } });
       return NextResponse.json({ tasks: rows.map((row) => ({ ...row, user_id: row.userId, course_id: row.courseId, assignment_id: row.assignmentId, scheduled_date: row.scheduledDate.toISOString().slice(0, 10), planned_minutes: row.plannedMinutes, actual_minutes: row.actualMinutes, is_completed: row.isCompleted, task_type: row.taskType, created_at: row.createdAt.toISOString(), course_code: row.course.code, course_name: row.course.name, course_color: row.course.color })) });
     }
     const db = getDb();
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       SELECT t.*, c.code as course_code, c.name as course_name, c.color as course_color
       FROM study_tasks t
       LEFT JOIN courses c ON t.course_id = c.id
-      WHERE t.user_id = ?
+      WHERE t.user_id = ? AND c.is_hidden = 0
       ORDER BY t.scheduled_date ASC, t.is_completed ASC
     `).all(userId);
 

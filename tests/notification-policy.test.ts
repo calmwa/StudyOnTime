@@ -9,6 +9,7 @@ test('reminders use absolute instants, skip missed repeats, and stop at the dead
  assert.equal(reminderSlot(assignment,prefs,due),null);
  assert.equal(reminderSlot({...assignment,isExcused:true},prefs,due-60000),null);
  assert.equal(reminderSlot({...assignment,isSubmitted:true},prefs,due-60000),null);
+ assert.equal(reminderSlot({...assignment,completedLocally:true},prefs,due-60000),null);
  assert.equal(reminderSlot({...assignment,dueAt:'invalid'},prefs,due-60000),null);
 });
 test('verification fails closed for unknown or non-submission work',()=>{

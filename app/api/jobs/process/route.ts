@@ -17,13 +17,13 @@ export async function POST(request: Request) {
     if (!job) return NextResponse.json({ success: true, processed: 0 });
     try {
       if (job.jobType !== "canvas_sync") throw new Error(`Unsupported job type: ${job.jobType}`);
-      const settings = await prisma.userSettings.findUnique({ where: { userId: job.userId }, select: { encryptedCanvasToken: true, canvasDomain: true } });
+      const settings = await prisma.userSettings.findUnique({ where: { userId: job.userId }, select: { encryptedCanvasToken: true, canvasDomain: true, canvasCourseSelectionJson: true } });
       const token = settings?.encryptedCanvasToken ? decryptToken(settings.encryptedCanvasToken) : "";
       if (!token) throw new Error("No Canvas API token configured");
       const payload = job.payloadJson ? JSON.parse(job.payloadJson) as { domain?: string; selectedCourseIds?: number[] } : {};
       const domain = normalizeCanvasDomain(settings?.canvasDomain || undefined);
       if (payload.domain && normalizeCanvasDomain(payload.domain) !== domain) throw new Error("Canvas school changed since this job was queued; start a new sync");
-      const result = await syncCanvasToDatabase(token, domain, payload.selectedCourseIds, job.userId, true);
+      const result = await syncCanvasToDatabase(token, domain, settings?.canvasCourseSelectionJson != null ? undefined : payload.selectedCourseIds, job.userId, true);
       if (result.errors.length) throw new Error("Canvas sync did not finish all resources");
       await completeSyncJob(job.id, job.lockedAt!);
       return NextResponse.json({ success: true, processed: 1, job_id: job.id, result });

@@ -13,6 +13,8 @@ interface NavbarProps {
   onOpenSettings: () => void;
   onOpenOnboarding: () => void;
   isSyncing: boolean;
+  notificationControls?: React.ReactNode;
+  accountControls?: React.ReactNode;
 }
 
 function AccountControls() {
@@ -38,6 +40,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSettings,
   onOpenOnboarding,
   isSyncing,
+  notificationControls,
+  accountControls,
 }) => {
   const headerRef = useRef<HTMLElement>(null);
 
@@ -103,7 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          <NotificationCenter refreshKey={lastSyncedAt} />
+          {notificationControls ?? <NotificationCenter refreshKey={lastSyncedAt} />}
 
           <button
             type="button"
@@ -115,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Settings className="h-4 w-4" aria-hidden="true" />
             {!hasToken && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />}
           </button>
-          {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? <AccountControls /> : null}
+          {accountControls ?? (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? <AccountControls /> : null)}
         </div>
       </div>
     </header>

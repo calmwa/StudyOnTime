@@ -86,10 +86,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       await onSaveToken(token, activeDomain);
       setConnectionStage("Token verified and saved. Loading courses…");
       setIsLoadingCourses(true);
-      const cData = await requestJSON<{ courses: any[] }>("/api/canvas/courses", { signal: AbortSignal.timeout(20_000) });
+      const cData = await requestJSON<{ courses: any[]; selectedCourseIds?: number[] | null }>("/api/canvas/courses", { signal: AbortSignal.timeout(20_000) });
       if (!Array.isArray(cData.courses)) throw new Error("Unable to load Canvas courses. Please try again.");
       setAvailableCourses(cData.courses);
-      setSelectedCourseIds(cData.courses.map((c: any) => c.id));
+      setSelectedCourseIds(cData.selectedCourseIds ?? cData.courses.map((c: any) => c.id));
       setTestResult(res);
       setStep(3);
     } catch (error) {

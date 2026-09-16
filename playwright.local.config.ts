@@ -10,7 +10,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3100",
+    baseURL: `http://127.0.0.1:${process.env.LOCAL_BROWSER_PORT || 3100}`,
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 1000 },
     trace: "retain-on-failure",
@@ -18,7 +18,7 @@ export default defineConfig({
   },
   webServer: {
     command: "node scripts/local-dev.cjs --smoke",
-    url: "http://127.0.0.1:3100/api/settings",
+    url: `http://127.0.0.1:${process.env.LOCAL_BROWSER_PORT || 3100}/api/settings`,
     reuseExistingServer: false,
     timeout: 120_000,
   },

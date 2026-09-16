@@ -9,6 +9,7 @@ export interface OverviewAssignment {
   assignment_type?: string;
   is_graded?: boolean | number;
   is_submitted?: boolean | number;
+  is_completed_locally?: boolean | number;
   is_excused?: boolean | number;
   omit_from_final_grade?: boolean | number;
 }
@@ -17,6 +18,7 @@ export function assignmentStatus(a: OverviewAssignment, now = new Date()): strin
   if (a.is_excused) return "Excused";
   if (a.is_graded) return "Graded";
   if (a.is_submitted) return "Submitted — awaiting grade";
+  if (a.is_completed_locally) return "Marked done";
   if (a.due_at && new Date(a.due_at).getTime() < now.getTime()) return "Overdue";
   return "Not submitted";
 }

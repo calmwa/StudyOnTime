@@ -27,7 +27,7 @@ test("urgent deliverables list matches the count, sorts upcoming before overdue,
   const trigger = page.getByRole("button", { name: "Urgent Deliverables: 4 assignments" });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Urgent Deliverables", exact: true });
-  await expect(dialog.getByTestId("urgent-assignment").getByRole("button")).toHaveText([/Due first/, /Due later/, /Old overdue/, /Recent overdue/]);
+  await expect(dialog.getByTestId("urgent-assignment").getByRole("button")).toHaveText([/Due first/, /Due later/, /Recent overdue/, /Old overdue/]);
   await expect(dialog.getByTestId("urgent-assignment").nth(2)).toContainText("Overdue");
   await expect(dialog.getByTestId("urgent-assignment").nth(0)).toContainText("0 pts");
   await dialog.getByRole("button", { name: "View assignment: Due first", exact: true }).click();
@@ -37,6 +37,10 @@ test("urgent deliverables list matches the count, sorts upcoming before overdue,
   await expect(overview.getByRole("link", { name: "Open assignment in Canvas" })).toHaveAttribute("href", "https://school.instructure.com/courses/123/assignments/14");
   await expect(overview.getByRole("link", { name: "Module 2 practice" })).toHaveAttribute("href", "https://school.instructure.com/courses/123/modules/items/789");
   await page.keyboard.press("Escape"); await trigger.click(); await page.keyboard.press("Escape"); await expect(trigger).toBeFocused();
+  const timeline = page.locator("#deadlines");
+  await expect(timeline.getByRole("button", { name: /^View assignment:/ })).toHaveText([/Due first/, /Due later/, /Outside window/, /Recent overdue/, /Old overdue/, /Without a date/]);
+  await timeline.getByRole("button", { name: "Overdue (2)", exact: true }).click();
+  await expect(timeline.getByRole("button", { name: /^View assignment:/ })).toHaveText([/Recent overdue/, /Old overdue/]);
 });
 
 test("study plan cards open linked instructions or a general study outline without starting the timer", async ({ page }) => {
@@ -63,7 +67,8 @@ test("urgent list scrolls on mobile and includes every qualifying assignment", a
   const list = page.getByRole("region", { name: "Urgent assignment list" });
   await expect(list.getByTestId("urgent-assignment")).toHaveCount(29);
   expect(await list.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
-  await list.getByRole("button", { name: "View assignment: Recent overdue", exact: true }).scrollIntoViewIfNeeded();
+  await expect(list.getByTestId("urgent-assignment").last()).toContainText("Additional overdue 24");
+  await list.getByRole("button", { name: "View assignment: Additional overdue 24", exact: true }).scrollIntoViewIfNeeded();
   expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

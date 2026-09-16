@@ -2,6 +2,7 @@
 
 import { UrgentDeliverables } from "@/components/UrgentDeliverables";
 import { StudyTaskOverview } from "@/components/StudyTaskOverview";
+import { updateCourseCompletion } from "@/lib/course-completion";
 import { urgentAssignments } from "@/lib/study-navigation";
 
 import { assignmentGradeShare } from "@/lib/assignment-overview";
@@ -22,6 +23,7 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { PomodoroModal } from "@/components/PomodoroModal";
 import { StudySchedulerPanel } from "@/components/StudySchedulerPanel";
+import { studyBuddyEnabled } from "@/lib/study-buddy-release";
 import { StudyBuddyPanel } from "@/components/StudyBuddyPanel";
 import { LayoutGrid, Sparkles, BookOpen, Clock, AlertCircle } from "lucide-react";
 import { findUniversityByDomain } from "@/lib/universities";
@@ -251,7 +253,6 @@ export default function Dashboard() {
   const todayTasks = tasks.filter((task) => task.scheduled_date.slice(0, 10) === todayKey);
 
   const totalPlannedMinutes = todayTasks
-    .filter((t) => !t.is_completed)
     .reduce((sum, t) => sum + (t.planned_minutes || 0), 0);
 
   const completedTasksCount = todayTasks.filter((t) => t.is_completed).length;
@@ -292,12 +293,16 @@ export default function Dashboard() {
           urgentCount={urgent.length}
           onOpenUrgent={() => { setNow(Date.now()); setIsUrgentOpen(true); }}
           onStartFocus={handleStartFocusFromAction}
+          onSelectAssignment={setSelectedAssignmentId}
         />
 
         </section>
 
         {/* 16-Week Semester Workload & Crunch Week Heatmap */}
-        <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} onSelectAssignment={setSelectedAssignmentId} /></section>
+        <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} onSelectAssignment={setSelectedAssignmentId} onToggleCompletion={async (id, completed) => {
+          await requestJSON("/api/assignments/completion", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, completed }) });
+          setCourses(previous => updateCourseCompletion(previous, id, completed));
+        }} /></section>
 
         {/* 2-Column Command Center Layout */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
@@ -343,20 +348,20 @@ export default function Dashboard() {
             </section>
           </div>
 
-          {/* Right Column: Canvas Announcements & Upcoming Timeline */}
+          {/* Right Column: Upcoming Timeline & Canvas Announcements */}
           <div className="xl:col-span-1 space-y-8">
-            {/* Canvas Live Announcements & Feedback Feed */}
-            <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed refreshKey={settings.last_synced_at || ""} /></section>
-
             {/* Upcoming Deadlines Timeline */}
             <section id="deadlines" className="dashboard-section" tabIndex={-1} aria-label="Upcoming deadlines"><UpcomingTimeline assignments={allUpcoming} selectedId={selectedAssignmentId} onSelect={setSelectedAssignmentId} /></section>
+
+            {/* Canvas Live Announcements & Feedback Feed */}
+            <section id="announcements" className="dashboard-section" tabIndex={-1} aria-label="Announcements"><AnnouncementsFeed refreshKey={settings.last_synced_at || ""} /></section>
           </div>
         </div>
         <section id="study-tools" className="dashboard-section rounded-2xl border border-border bg-surface p-6" tabIndex={-1} aria-labelledby="study-tools-title">
           <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Build your study routine</p><h2 id="study-tools-title" className="mt-2 text-xl font-bold">Study tools</h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className={`mt-5 grid gap-4 ${studyBuddyEnabled() ? "md:grid-cols-2" : ""}`}>
             <div className="rounded-xl border border-border bg-surface-raised p-5"><Clock className="h-5 w-5 text-blue-300" /><h3 className="mt-3 font-semibold">A plan that fits your week</h3><p className="mt-2 text-sm text-gray-400">Set a daily time budget and spread upcoming assignments into manageable study sessions.</p><button onClick={() => setIsSchedulerOpen(true)} className="mt-4 rounded-lg bg-blue-500/15 px-4 py-2 text-sm font-semibold text-blue-200">Open weekly planner</button></div>
-            <div className="rounded-xl border border-border bg-surface-raised p-5"><Sparkles className="h-5 w-5 text-violet-300" /><h3 className="mt-3 font-semibold">Learn from your own material</h3><p className="mt-2 text-sm text-gray-400">Upload notes, ask questions with citations, and test your understanding with practice quizzes.</p><button onClick={() => setIsStudyBuddyOpen(true)} className="mt-4 rounded-lg bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-200">Open Study Buddy</button></div>
+            {studyBuddyEnabled() && <div className="rounded-xl border border-border bg-surface-raised p-5"><Sparkles className="h-5 w-5 text-violet-300" /><h3 className="mt-3 font-semibold">Learn from your own material</h3><p className="mt-2 text-sm text-gray-400">Upload notes, ask questions with citations, and test your understanding with practice quizzes.</p><button onClick={() => setIsStudyBuddyOpen(true)} className="mt-4 rounded-lg bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-200">Open Study Buddy</button></div>}
           </div>
         </section>
         </>}
@@ -431,7 +436,7 @@ export default function Dashboard() {
         courses={courses.map((c) => ({ id: c.id, code: c.code, color: c.color }))}
         onSettingsSaved={() => {}}
       />
-      <StudyBuddyPanel open={isStudyBuddyOpen} onOpenChange={setIsStudyBuddyOpen} courses={courses} activeCourseId={selectedCourse?.id} />
+      {studyBuddyEnabled() && <StudyBuddyPanel open={isStudyBuddyOpen} onOpenChange={setIsStudyBuddyOpen} courses={courses} activeCourseId={selectedCourse?.id} />}
     </div>
   );
 }

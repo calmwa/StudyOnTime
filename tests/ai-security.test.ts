@@ -41,7 +41,7 @@ test("OpenAI uses Responses API, preserves messages, and keeps credentials and s
   });
   try {
     const result = await generateAIResponse([{ role: "system", content: "Use only course facts." }, { role: "user", content: "Explain this topic." }, { role: "assistant", content: "A previous answer." }, { role: "user", content: "Give an example." }], "openai");
-    assert.deepEqual(result, { provider: "openai", text: "First paragraph.\nSecond paragraph." });
+    assert.deepEqual(result, { provider: "openai", text: "First paragraph.\nSecond paragraph.", model: "gpt-4.1-mini", usage: undefined });
     await assert.rejects(generateAIResponse([{ role: "user", content: "Hello" }], "ollama"), /not enabled/);
     assert.equal(calls, 1);
   } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }

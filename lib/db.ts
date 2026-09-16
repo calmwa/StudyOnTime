@@ -71,8 +71,21 @@ function initSchema(db: Database.Database) {
     );
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_summaries (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, course_id TEXT NOT NULL,
+      payload TEXT, lease_until INTEGER NOT NULL, lease_token TEXT NOT NULL,
+      provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_summaries_user ON ai_summaries(user_id, created_at);
+  `);
+
   // Forward-compatible local migration for scheduler preferences.
   try { db.exec("ALTER TABLE user_settings ADD COLUMN scheduler_prefs_json TEXT"); } catch { /* already present */ }
+  try { db.exec("ALTER TABLE user_settings ADD COLUMN canvas_course_selection_json TEXT"); } catch { /* already present */ }
 
   // Legacy settings table support during transition
   db.exec(`
@@ -183,7 +196,7 @@ function initSchema(db: Database.Database) {
   `);
 
   // 6. Study Tasks table (Tenant-scoped)
-  for (const column of ["points_possible_known INTEGER NOT NULL DEFAULT 1", "is_excused INTEGER NOT NULL DEFAULT 0", "omit_from_final_grade INTEGER NOT NULL DEFAULT 0"]) {
+  for (const column of ["points_possible_known INTEGER NOT NULL DEFAULT 1", "is_excused INTEGER NOT NULL DEFAULT 0", "omit_from_final_grade INTEGER NOT NULL DEFAULT 0", "is_completed_locally INTEGER NOT NULL DEFAULT 0"]) {
     const name = column.split(" ")[0];
     const columns = db.prepare("PRAGMA table_info(assignments)").all() as { name: string }[];
     if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE assignments ADD COLUMN ${column}`);

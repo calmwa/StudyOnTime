@@ -9,6 +9,7 @@ import { categoryPriorityWeight, isActionableAssignment } from "@/lib/assignment
 
 interface NextBestActionCardProps {
   courses: CourseData[];
+  onSelectAssignment: (assignmentId: string) => void;
   onStartFocus: (title: string, courseCode: string, courseId: string, minutes: number, assignmentId: string) => void;
 }
 
@@ -26,7 +27,7 @@ interface PrioritizedAction {
   priorityScore: number;
 }
 
-export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses, onStartFocus }) => {
+export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses, onStartFocus, onSelectAssignment }) => {
   const now = Date.now();
   let bestAction: PrioritizedAction | null = null;
 
@@ -96,6 +97,13 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
     }`}>
       {/* Background Glow */}
       <div className="absolute top-0 right-0 w-28 h-28 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+      <button
+        type="button"
+        aria-label={`View assignment summary: ${bestAction.assignmentName}`}
+        aria-haspopup="dialog"
+        onClick={() => onSelectAssignment(bestAction!.assignmentId)}
+        className="absolute inset-0 z-10 rounded-xl cursor-pointer hover:bg-white/[0.02] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-400"
+      />
 
       {/* Header */}
       <div className="flex items-center justify-between text-gray-400 mb-1.5">
@@ -143,8 +151,9 @@ export const NextBestActionCard: React.FC<NextBestActionCardProps> = ({ courses,
       <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between">
         <span className="text-[11px] text-gray-400">High exam/homework weight</span>
         <button
+          type="button"
           onClick={() => onStartFocus(bestAction!.assignmentName, bestAction!.courseCode, bestAction!.courseId, 50, bestAction!.assignmentId)}
-          className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shadow-md shadow-amber-950 transition-transform active:scale-95 cursor-pointer"
+          className="relative z-20 flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold shadow-md shadow-amber-950 transition-transform active:scale-95 cursor-pointer"
         >
           <Play className="w-3 h-3 fill-black" />
           <span>Start Focus (50m)</span>

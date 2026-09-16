@@ -24,12 +24,12 @@ export async function POST(req: Request) {
     const maxHoursPerDay = Number(body.max_hours_per_day) || 4;
     const planDays = Number(body.plan_days) || 14;
     if (isMysqlConfigured()) {
-      const rows = await prisma.assignment.findMany({ where: { userId, isGraded: false, isSubmitted: false, isExcused: false, dueAt: { gt: new Date() } }, include: { course: { select: { code: true, color: true } }, category: { select: { weight: true } } }, orderBy: { dueAt: "asc" } });
+      const rows = await prisma.assignment.findMany({ where: { userId, course: { isHidden: false }, completedLocally: false, isGraded: false, isSubmitted: false, isExcused: false, dueAt: { gt: new Date() } }, include: { course: { select: { code: true, color: true } }, category: { select: { weight: true } } }, orderBy: { dueAt: "asc" } });
       const assignments = rows.map((a) => ({ id: a.id, course_id: a.courseId, course_code: a.course.code, course_color: a.course.color, name: a.name, due_at: a.dueAt?.toISOString() ?? null, points_possible: a.pointsPossible, assignment_type: a.assignmentType, is_graded: a.isGraded, is_submitted: a.isSubmitted, category_weight: a.category?.weight ?? 10 } satisfies SchedulableAssignment));
-      await prisma.studyTask.deleteMany({ where: { userId, taskType: "ai_scheduled", isCompleted: false, actualMinutes: 0 } });
+      await prisma.studyTask.deleteMany({ where: { userId, course: { isHidden: false }, taskType: "ai_scheduled", isCompleted: false, actualMinutes: 0 } });
       const blocks = generateStudyPlan(assignments, { maxMinutesPerDay: maxHoursPerDay * 60, planDays });
       for (const block of blocks) { const id = `sched-${createHash("sha256").update(JSON.stringify([userId, block.assignment_id, block.scheduled_date])).digest("hex")}`; await prisma.studyTask.upsert({ where: { id }, update: { scheduledDate: new Date(`${block.scheduled_date}T00:00:00.000Z`), plannedMinutes: block.planned_minutes, title: block.title }, create: { id, userId, courseId: block.course_id, assignmentId: block.assignment_id, title: block.title, scheduledDate: new Date(`${block.scheduled_date}T00:00:00.000Z`), plannedMinutes: block.planned_minutes, taskType: block.task_type } }); }
-      const tasks = await prisma.studyTask.findMany({ where: { userId, taskType: "ai_scheduled" }, include: { course: { select: { code: true, color: true } } }, orderBy: { scheduledDate: "asc" } });
+      const tasks = await prisma.studyTask.findMany({ where: { userId, course: { isHidden: false }, taskType: "ai_scheduled" }, include: { course: { select: { code: true, color: true } } }, orderBy: { scheduledDate: "asc" } });
       return NextResponse.json({ success: true, generated: blocks.length, tasks: tasks.map((t) => ({ ...t, scheduled_date: t.scheduledDate.toISOString().slice(0, 10), planned_minutes: t.plannedMinutes, actual_minutes: t.actualMinutes, is_completed: t.isCompleted, task_type: t.taskType, course_code: t.course.code, course_color: t.course.color })) });
     }
     const db = getDb();
@@ -51,7 +51,8 @@ export async function POST(req: Request) {
       FROM assignments a
       JOIN courses c ON a.course_id = c.id
       LEFT JOIN assignment_categories ac ON a.category_id = ac.id
-      WHERE a.user_id = ?
+      WHERE a.user_id = ? AND c.is_hidden = 0
+        AND a.is_completed_locally = 0
         AND (a.is_graded = 0 OR a.is_graded IS NULL)
         AND (a.is_submitted = 0 OR a.is_submitted IS NULL)
         AND (a.is_excused = 0 OR a.is_excused IS NULL)
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
     db.prepare(`
       DELETE FROM study_tasks
       WHERE user_id = ?
+        AND course_id IN (SELECT id FROM courses WHERE is_hidden = 0)
         AND task_type = 'ai_scheduled'
         AND is_completed = 0
         AND actual_minutes = 0
@@ -105,7 +107,7 @@ export async function POST(req: Request) {
       SELECT t.*, c.code as course_code, c.color as course_color
       FROM study_tasks t
       LEFT JOIN courses c ON t.course_id = c.id
-      WHERE t.user_id = ? AND t.task_type = 'ai_scheduled'
+      WHERE t.user_id = ? AND c.is_hidden = 0 AND t.task_type = 'ai_scheduled'
       ORDER BY t.scheduled_date ASC
     `).all(userId);
 

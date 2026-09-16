@@ -7,6 +7,7 @@ import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { decryptToken } from "@/lib/crypto";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 import { enqueueCanvasSync } from "@/lib/jobs";
+import { saveCanvasCourseSelection } from "@/lib/canvas-course-selection";
 
 export const maxDuration = 60;
 
@@ -50,12 +51,15 @@ export async function POST(req: Request) {
       const savedDomain = row && ("canvasDomain" in row ? row.canvasDomain : row.canvas_domain);
       const savedToken = row && ("encryptedCanvasToken" in row ? row.encryptedCanvasToken : row.encrypted_canvas_token);
       if (!savedToken || normalizeCanvasDomain(domain) !== normalizeCanvasDomain(savedDomain || undefined) || token !== decryptToken(savedToken)) return NextResponse.json({ error: "Save your Canvas connection before starting a background sync." }, { status: 400 });
-      const job = await enqueueCanvasSync(userId, { domain: normalizeCanvasDomain(domain), selectedCourseIds });
+      if (selectedCourseIds !== undefined) await saveCanvasCourseSelection(userId, normalizeCanvasDomain(domain), selectedCourseIds, true);
+      // Jobs use the latest saved selection, so an old retry cannot restore a
+      // selection the student has since changed.
+      const job = await enqueueCanvasSync(userId, { domain: normalizeCanvasDomain(domain) });
       return NextResponse.json({ success: true, queued: true, job_id: job.id }, { status: 202 });
     }
 
-    // The client cannot bypass the server's JIT window. A future privileged job may
-    // call syncCanvasToDatabase with forceSync=true directly when appropriate.
+    // Normal refreshes use the JIT window; changing course selection takes effect
+    // immediately, with the same request budget and synchronous time limit.
     const result = await syncCanvasToDatabase(token, domain, selectedCourseIds, userId, false);
     if (isMysqlConfigured()) await prisma.userSettings.update({ where: { userId }, data: { appMode: "live" } });
     else db!.prepare(`

@@ -8,6 +8,8 @@ test("past deadlines are overdue only for outstanding work", () => {
   assert.equal(assignmentStatus({ ...assignment, is_submitted: true }), "Submitted — awaiting grade");
   assert.equal(assignmentStatus({ ...assignment, is_excused: true }), "Excused");
   assert.equal(assignmentStatus({ ...assignment, is_graded: true }), "Graded");
+  assert.equal(assignmentStatus({ ...assignment, is_completed_locally: true }), "Marked done");
+  assert.equal(assignmentStatus({ ...assignment, is_completed_locally: true, is_submitted: true }), "Submitted — awaiting grade");
   assert.equal(assignmentStatus({ ...assignment, due_at: null }), "Not submitted");
 });
 test("grade shares distinguish weighted and points courses and exclusions", () => {

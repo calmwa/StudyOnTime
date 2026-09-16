@@ -1,4 +1,5 @@
 "use client";
+import { compareAssignmentDeadlines } from "@/lib/assignment-order";
 
 import { CoursePolicies } from "@/components/CoursePolicies";
 
@@ -48,6 +49,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   }, [course]);
 
   if (!course) return null;
+  const now = Date.now();
 
   const liveGrades = calculateCourseGrades(course.categories.map((category) => ({
     ...category,
@@ -216,6 +218,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
             <div className="space-y-4 pt-2">
               {course.categories.map((cat: any) => {
                 const uncompleted = cat.assignments?.filter((a: any) => !a.is_graded && !a.is_excused && !a.omit_from_final_grade && a.points_possible > 0) || [];
+                uncompleted.sort((a: any, b: any) => compareAssignmentDeadlines(a, b, now));
                 if (uncompleted.length === 0) return null;
 
                 return (
@@ -291,7 +294,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     {cat.assignments?.length === 0 ? (
                       <div className="p-3 text-xs text-gray-500">No assignments listed in this category.</div>
                     ) : (
-                      cat.assignments?.map((asg: any) => {
+                      [...(cat.assignments || [])].sort((a, b) => compareAssignmentDeadlines(a, b, now)).map((asg: any) => {
                         const isGraded = Boolean(asg.is_graded);
                         const pct = isGraded && asg.points_possible > 0
                           ? Math.round((asg.score_received / asg.points_possible) * 100)

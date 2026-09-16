@@ -24,9 +24,9 @@ export async function POST(req: Request) {
     today.setHours(0, 0, 0, 0);
     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     if (isMysqlConfigured()) {
-      const missed = await prisma.studyTask.findMany({ where: { userId, isCompleted: false, scheduledDate: { lt: today } } });
+      const missed = await prisma.studyTask.findMany({ where: { userId, course: { isHidden: false }, isCompleted: false, scheduledDate: { lt: today } } });
       if (!missed.length) return NextResponse.json({ success: true, redistributed: 0, message: "No missed tasks to redistribute." });
-      const current = await prisma.studyTask.findMany({ where: { userId, isCompleted: false, scheduledDate: { gte: today } }, select: { scheduledDate: true, plannedMinutes: true } });
+      const current = await prisma.studyTask.findMany({ where: { userId, course: { isHidden: false }, isCompleted: false, scheduledDate: { gte: today } }, select: { scheduledDate: true, plannedMinutes: true } });
       const existingMinutesByDate: Record<string, number> = {}; for (const t of current) { const key = t.scheduledDate.toISOString().slice(0, 10); existingMinutesByDate[key] = (existingMinutesByDate[key] || 0) + t.plannedMinutes; }
       const changes = redistributeMissedSessions(missed.map((t) => ({ id: t.id, course_id: t.courseId, title: t.title, planned_minutes: t.plannedMinutes, scheduled_date: t.scheduledDate.toISOString().slice(0, 10) })), { maxMinutesPerDay: maxHoursPerDay * 60, planDays, today, existingMinutesByDate });
       for (const change of changes) await prisma.studyTask.updateMany({ where: { id: change.id, userId }, data: { scheduledDate: new Date(`${change.new_scheduled_date}T00:00:00.000Z`) } });
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
       SELECT id, course_id, title, planned_minutes, scheduled_date
       FROM study_tasks
       WHERE user_id = ?
+        AND course_id IN (SELECT id FROM courses WHERE is_hidden = 0)
         AND is_completed = 0
         AND scheduled_date < ?
     `).all(userId, todayKey) as MissedTask[];
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
       SELECT scheduled_date, SUM(planned_minutes) as total_minutes
       FROM study_tasks
       WHERE user_id = ?
+        AND course_id IN (SELECT id FROM courses WHERE is_hidden = 0)
         AND is_completed = 0
         AND scheduled_date >= ?
       GROUP BY scheduled_date

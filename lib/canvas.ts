@@ -1,4 +1,5 @@
 import { saveCanvasGradebook } from "./canvas-prisma-snapshot";
+import { getCanvasCourseSelection, saveCanvasCourseSelection } from "./canvas-course-selection";
 import { logCanvasSyncFailure, canvasPersistenceMessage } from "./canvas-sync-errors";
 import { UNIVERSITIES } from "./universities";
 import { saveCanvasSyllabus } from "./syllabus-source";
@@ -395,12 +396,19 @@ export async function syncCanvasToDatabase(
   userId: string = DEFAULT_USER_ID,
   forceSync: boolean = false
 ): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
-  if (isMysqlConfigured()) return syncCanvasToPrisma(rawToken, domain, selectedCourseIds, userId, forceSync);
+  domain = normalizeCanvasDomain(domain);
+  const savedSelection = await getCanvasCourseSelection(userId, domain);
+  const selectionChanged = selectedCourseIds !== undefined && JSON.stringify([...new Set(selectedCourseIds)].sort((a, b) => a - b)) !== JSON.stringify(savedSelection?.slice().sort((a, b) => a - b));
+  selectedCourseIds = selectedCourseIds ?? savedSelection ?? undefined;
+  // Persist before fetching so partial failures and background retries retain
+  // the user's intent, including an explicitly empty selection.
+  if (selectedCourseIds !== undefined) await saveCanvasCourseSelection(userId, domain, selectedCourseIds, selectionChanged);
+  if (isMysqlConfigured()) return syncCanvasToPrisma(rawToken, domain, selectedCourseIds, userId, forceSync, selectionChanged);
   const db = getDb();
   const token = resolveToken(rawToken);
 
   // 1. Just-In-Time (JIT) Sync Check
-  if (!forceSync) {
+  if (!forceSync && !selectionChanged) {
     const userSetting = db.prepare("SELECT last_synced_at FROM user_settings WHERE user_id = ?").get(userId) as { last_synced_at: string } | undefined;
     if (userSetting?.last_synced_at) {
       const lastSync = new Date(userSetting.last_synced_at).getTime();
@@ -416,7 +424,8 @@ export async function syncCanvasToDatabase(
   const deadline = Date.now() + (forceSync ? 240_000 : 45_000);
   const errors: string[] = [];
   const allCourses = await fetchCanvasCourses(token, domain, deadline, errors);
-  // Omitted selection means all courses; an explicit empty selection means none.
+  // A first-time legacy sync can discover courses; freeze that initial set.
+  if (selectedCourseIds === undefined) await saveCanvasCourseSelection(userId, domain, allCourses.map(course => course.id));
   const coursesToSync = selectedCourseIds === undefined
     ? allCourses
     : allCourses.filter((c) => selectedCourseIds.includes(c.id));
@@ -579,13 +588,14 @@ export async function syncCanvasToDatabase(
   return { syncedCoursesCount: syncedCount, errors };
 }
 
-async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
+async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean, selectionChanged: boolean): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
   const token = resolveToken(rawToken);
   const setting = await prisma.userSettings.findUnique({ where: { userId }, select: { lastSyncedAt: true } });
-  if (!forceSync && setting?.lastSyncedAt && Date.now() - setting.lastSyncedAt.getTime() < 10 * 60 * 1000) return { syncedCoursesCount: 0, cached: true, errors: [] };
+  if (!forceSync && !selectionChanged && setting?.lastSyncedAt && Date.now() - setting.lastSyncedAt.getTime() < 10 * 60 * 1000) return { syncedCoursesCount: 0, cached: true, errors: [] };
   const deadline = Date.now() + (forceSync ? 240_000 : 45_000);
   const errors: string[] = [];
   const allCourses = await fetchCanvasCourses(token, domain, deadline, errors);
+  if (selectedCourseIds === undefined) await saveCanvasCourseSelection(userId, domain, allCourses.map(course => course.id));
   const coursesToSync = selectedCourseIds === undefined ? allCourses : allCourses.filter((c) => selectedCourseIds.includes(c.id));
   let syncedCoursesCount = 0;
   let savedCoursesCount = 0;

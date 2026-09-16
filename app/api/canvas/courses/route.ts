@@ -1,6 +1,7 @@
 import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
-import { CanvasApiError, CanvasConfigurationError, fetchCanvasCourses } from "@/lib/canvas";
+import { CanvasApiError, CanvasConfigurationError, fetchCanvasCourses, normalizeCanvasDomain } from "@/lib/canvas";
+import { getCanvasCourseSelection } from "@/lib/canvas-course-selection";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { decryptToken } from "@/lib/crypto";
@@ -15,7 +16,8 @@ export async function GET(request: Request) {
       const userSetting = await prisma.userSettings.findUnique({ where: { userId }, select: { encryptedCanvasToken: true, canvasDomain: true } });
       const token = userSetting?.encryptedCanvasToken ? decryptToken(userSetting.encryptedCanvasToken) : "";
       if (!token) return NextResponse.json({ error: "No Canvas API token configured" }, { status: 400 });
-      return NextResponse.json({ courses: await fetchCanvasCourses(token, userSetting?.canvasDomain || undefined, deadline) });
+      const domain = normalizeCanvasDomain(userSetting?.canvasDomain || undefined);
+      return NextResponse.json({ courses: await fetchCanvasCourses(token, domain, deadline), selectedCourseIds: await getCanvasCourseSelection(userId, domain) });
     }
     const db = getDb();
     ensureTenantUser(userId);
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
     const domain = userSetting?.canvas_domain || "https://uncc.instructure.com";
     const courses = await fetchCanvasCourses(token, domain, deadline);
 
-    return NextResponse.json({ courses });
+    return NextResponse.json({ courses, selectedCourseIds: await getCanvasCourseSelection(userId, normalizeCanvasDomain(domain)) });
   } catch (err: unknown) {
     const authResponse = authErrorResponse(err) || databaseErrorResponse(err);
     if (authResponse) return authResponse;

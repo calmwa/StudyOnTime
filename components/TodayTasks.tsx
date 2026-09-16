@@ -145,7 +145,6 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">Today&apos;s Study Plan</h2>
           </div>
           <div className="flex items-center space-x-1.5">
-            {allowScheduling && <>
             {/* Weekly Scheduler button */}
             {onOpenScheduler && (
               <button
@@ -158,6 +157,7 @@ export const TodayTasks: React.FC<TodayTasksProps> = ({
               </button>
             )}
 
+            {allowScheduling && <>
             {/* Auto-Generate button */}
             <button
               onClick={handleAutoGenerate}

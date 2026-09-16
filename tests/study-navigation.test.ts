@@ -6,7 +6,7 @@ test("urgent count and order include all overdue and 48-hour work, including zer
   const now = Date.parse("2026-09-14T12:00:00Z");
   const a = (id: string, hours: number, flags = {}) => ({ id, name: id, points_possible: 0, due_at: new Date(now + hours * 3_600_000).toISOString(), ...flags });
   const rows = [a("old", -72), a("later", 48), a("recent", -1), a("soon", 1), a("now", 0), a("future", 48.01), a("submitted", 1, { is_submitted: true }), a("graded", -1, { is_graded: true }), a("excused", -1, { is_excused: true }), a("undated", 1, { due_at: null }), a("invalid", 1, { due_at: "bad" })];
-  assert.deepEqual(urgentAssignments(rows, now).map(a => a.id), ["now", "soon", "later", "old", "recent"]);
+  assert.deepEqual(urgentAssignments(rows, now).map(a => a.id), ["now", "soon", "later", "recent", "old"]);
   assert.equal(rows[0].id, "old", "Sorting must not mutate dashboard data");
   assert.deepEqual(urgentAssignments([], now), []);
 });

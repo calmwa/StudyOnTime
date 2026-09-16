@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { AISummary } from "./AISummary";
+import { assignmentText } from "@/lib/assignment-overview";
 import { requestJSON } from "@/lib/client-api";
 import { courseCodeLabel } from "@/lib/course-display";
 import { Megaphone, Bell, CheckCircle2, ChevronDown, ChevronUp, User, ExternalLink } from "lucide-react";
@@ -21,16 +23,18 @@ export interface AnnouncementItem {
 interface AnnouncementsFeedProps {
   onRefresh?: () => void;
   refreshKey?: string;
+  previewAnnouncements?: AnnouncementItem[];
 }
 
-export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh, refreshKey }) => {
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh, refreshKey, previewAnnouncements }) => {
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(previewAnnouncements ?? []);
+  const [expandedId, setExpandedId] = useState<string | null>(previewAnnouncements?.find(item => !item.is_read)?.id ?? null);
   const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   const fetchAnnouncements = useCallback(async () => {
+    if (previewAnnouncements) return;
     setIsLoading(true);
     setError("");
     try {
@@ -45,7 +49,7 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh,
       setError(e instanceof Error ? e.message : "Announcements could not be loaded. Please retry.");
     }
     setIsLoading(false);
-  }, []);
+  }, [previewAnnouncements]);
 
   useEffect(() => { void fetchAnnouncements(); }, [fetchAnnouncements, refreshKey]);
 
@@ -53,7 +57,7 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh,
     e.stopPropagation();
     setError("");
     try {
-    await requestJSON("/api/announcements", {
+    if (!previewAnnouncements) await requestJSON("/api/announcements", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, is_read: true }),
@@ -185,8 +189,8 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh,
 
                 {/* Expanded Message Body */}
                 {isExpanded && (
-                  <div className="mt-3 pt-2.5 border-t border-border/60 text-xs text-gray-300 space-y-2 animate-in fade-in duration-150">
-                    <p className="leading-relaxed whitespace-pre-wrap">{item.message}</p>
+                  <div onClick={event => event.stopPropagation()} className="mt-3 pt-2.5 border-t border-border/60 text-xs text-gray-300 space-y-2 animate-in fade-in duration-150">
+                    <AISummary kind="announcement" id={item.id} revision={item.title + item.message} fallback={<p className="leading-relaxed whitespace-pre-wrap">{assignmentText(item.message)}</p>} details={<details><summary className="cursor-pointer text-purple-300">Full announcement</summary><p className="mt-2 leading-relaxed whitespace-pre-wrap">{assignmentText(item.message)}</p></details>} />
                     <div className="flex items-center justify-between text-[10px] text-gray-500 pt-1">
                       <span>Posted at {postedDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>
                       <span className="text-purple-400">Synced from UNCC Canvas</span>

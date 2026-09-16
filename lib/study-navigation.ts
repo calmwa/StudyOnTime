@@ -1,14 +1,12 @@
 import { assignmentText, type OverviewAssignment } from "./assignment-overview.ts";
+import { compareAssignmentDeadlines } from "./assignment-order.ts";
 
 /** Match the metric and its list: all unfinished overdue work plus the next 48h. */
 export function urgentAssignments<T extends OverviewAssignment>(assignments: T[], now: number): T[] {
   return assignments.filter(a => {
     const due = Date.parse(a.due_at || "");
-    return !a.is_graded && !a.is_submitted && !a.is_excused && Number.isFinite(due) && due <= now + 48 * 3_600_000;
-  }).sort((a, b) => {
-    const dueA = Date.parse(a.due_at!), dueB = Date.parse(b.due_at!);
-    return Number(dueA < now) - Number(dueB < now) || dueA - dueB || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-  });
+    return !a.is_completed_locally && !a.is_graded && !a.is_submitted && !a.is_excused && Number.isFinite(due) && due <= now + 48 * 3_600_000;
+  }).sort((a, b) => compareAssignmentDeadlines(a, b, now));
 }
 
 export function studyAssignment<T extends OverviewAssignment>(task: { assignment_id?: string | null; title: string }, assignments: T[]): T | undefined {

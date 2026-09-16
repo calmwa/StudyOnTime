@@ -1,6 +1,7 @@
 "use client";
 
 import { AssignmentDetails, fullDate, type AssignmentItem } from "./AssignmentDetails";
+import { compareAssignmentDeadlines } from "@/lib/assignment-order";
 
 import React, { useEffect, useRef, useState } from "react";
 import { Clock, X } from "lucide-react";
@@ -21,19 +22,17 @@ export const UpcomingTimeline = ({ assignments, selectedId, onSelect }: { assign
     else dialog.current?.close();
   }, [selected]);
   const sorted = assignments.filter(a => {
-    if (a.is_graded || a.is_submitted || a.is_excused) return false;
+    if (a.is_completed_locally || a.is_graded || a.is_submitted || a.is_excused) return false;
     const due = new Date(a.due_at || "").getTime();
     return !Number.isFinite(due) || due <= now + 14 * 86_400_000;
-  }).sort((a, b) => (Date.parse(a.due_at || "") || Infinity) - (Date.parse(b.due_at || "") || Infinity));
+  }).sort((a, b) => compareAssignmentDeadlines(a, b, now));
   const bucket = (item: AssignmentItem): "upcoming" | "overdue" | "undated" => {
     const due = Date.parse(item.due_at || "");
     return !Number.isFinite(due) ? "undated" : due < now ? "overdue" : "upcoming";
   };
   const counts = { all: sorted.length, upcoming: 0, overdue: 0, undated: 0 };
   sorted.forEach(item => counts[bucket(item)]++);
-  const order = { upcoming: 0, overdue: 1, undated: 2 };
-  const visible = sorted.filter(item => filter === "all" || bucket(item) === filter)
-    .sort((a,b) => order[bucket(a)] - order[bucket(b)]);
+  const visible = sorted.filter(item => filter === "all" || bucket(item) === filter);
   const labels = { all: "All", upcoming: "Next 14 days", overdue: "Overdue", undated: "Undated" };
 
 

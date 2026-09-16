@@ -1,6 +1,7 @@
 export interface RecommendationAssignment {
   is_graded?: boolean | number;
   is_submitted?: boolean | number;
+  is_completed_locally?: boolean | number;
   is_excused?: boolean | number;
   omit_from_final_grade?: boolean | number;
   due_at?: string | null;
@@ -13,7 +14,7 @@ export interface RecommendationCategory {
 }
 
 export function isActionableAssignment(assignment: RecommendationAssignment): boolean {
-  return !Boolean(assignment.is_graded) && !Boolean(assignment.is_submitted) && !Boolean(assignment.is_excused) && !Boolean(assignment.omit_from_final_grade);
+  return !Boolean(assignment.is_completed_locally) && !Boolean(assignment.is_graded) && !Boolean(assignment.is_submitted) && !Boolean(assignment.is_excused) && !Boolean(assignment.omit_from_final_grade);
 }
 
 export function categoryPriorityWeight(

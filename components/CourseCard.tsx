@@ -32,6 +32,7 @@ export interface CourseData {
       simulated_score?: number | null;
       is_graded: boolean | number;
       is_submitted?: boolean | number;
+    is_completed_locally?: boolean | number;
       is_excused?: boolean;
       omit_from_final_grade?: boolean;
     }[];
@@ -55,6 +56,7 @@ export interface CourseData {
     score_received: number | null;
     is_graded: boolean | number;
     is_submitted?: boolean | number;
+    is_completed_locally?: boolean | number;
     is_excused?: boolean | number;
     omit_from_final_grade?: boolean | number;
     assignment_type: string;

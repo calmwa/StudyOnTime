@@ -25,12 +25,12 @@ export function parseNotificationPreferences(input: unknown): NotificationPrefer
 
 export interface ReminderAssignment {
   id: string; name: string; courseCode: string; dueAt: string | null;
-  isSubmitted: boolean; isGraded: boolean; isExcused: boolean; omitFromFinalGrade: boolean;
+  completedLocally?: boolean; isSubmitted: boolean; isGraded: boolean; isExcused: boolean; omitFromFinalGrade: boolean;
 }
 
 /** UTC instants preserve each student's Canvas override, including DST changes. */
 export function reminderSlot(assignment: ReminderAssignment, preferences: NotificationPreferences, now: number): number | null {
-  if (!preferences.assignmentsEnabled || assignment.isSubmitted || assignment.isGraded || assignment.isExcused || assignment.omitFromFinalGrade || !assignment.dueAt) return null;
+  if (!preferences.assignmentsEnabled || assignment.completedLocally || assignment.isSubmitted || assignment.isGraded || assignment.isExcused || assignment.omitFromFinalGrade || !assignment.dueAt) return null;
   const due = Date.parse(assignment.dueAt);
   const start = due - preferences.leadMinutes * 60_000;
   if (!Number.isFinite(due) || now < start || now >= due) return null;

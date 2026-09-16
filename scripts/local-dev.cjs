@@ -4,7 +4,7 @@ const path = require("node:path");
 
 const projectRoot = path.resolve(__dirname, "..");
 const smoke = process.argv.includes("--smoke");
-const port = smoke ? 3100 : Number(process.env.LOCAL_PORT || 3001);
+const port = Number(smoke ? process.env.LOCAL_BROWSER_PORT || 3100 : process.env.LOCAL_PORT || 3001);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   console.error("LOCAL_PORT must be an integer between 1024 and 65535.");
   process.exit(1);

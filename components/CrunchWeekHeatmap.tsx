@@ -1,16 +1,18 @@
 "use client";
 
 import { assignmentStatus, assignmentPointsLabel } from "@/lib/assignment-overview";
+import { compareAssignmentDeadlines } from "@/lib/assignment-order";
 import { courseCodeLabel } from "@/lib/course-display";
 import { nextLocalMidnight, semesterWeekDates } from "@/lib/semester-weeks";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, History } from "lucide-react";
+import { Activity, AlertTriangle, History, ChevronUp, Circle, CheckCircle2 } from "lucide-react";
 import { CourseData } from "./CourseCard";
 
 interface CrunchWeekHeatmapProps {
   courses: CourseData[];
   onSelectAssignment: (id: string) => void;
+  onToggleCompletion: (id: string, completed: boolean) => Promise<void>;
 }
 
 interface WeekData {
@@ -26,6 +28,8 @@ interface WeekData {
     points: number;
     pointsLabel: string;
     status: string;
+    done: boolean;
+    canvasDone: boolean;
   }[];
   intensity: "low" | "medium" | "high" | "crunch";
   isCurrentWeek: boolean;
@@ -44,8 +48,18 @@ const isExcused = (assignment: unknown) => {
   return is_excused === true || is_excused === 1;
 };
 
-export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, onSelectAssignment }) => {
+export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, onSelectAssignment, onToggleCompletion }) => {
   const [nowTime, setNowTime] = useState<number | null>(null);
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [error, setError] = useState("");
+  async function toggleCompletion(id: string, completed: boolean) {
+    if (pending.has(id)) return;
+    setPending(previous => new Set(previous).add(id));
+    setError("");
+    try { await onToggleCompletion(id, completed); }
+    catch (error) { setError(error instanceof Error ? error.message : "Unable to save completion. Please try again."); }
+    finally { setPending(previous => { const next = new Set(previous); next.delete(id); return next; }); }
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -53,7 +67,7 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
       clearTimeout(timer);
       const now = new Date();
       setNowTime(now.getTime());
-      timer = setTimeout(refresh, nextLocalMidnight(now).getTime() - now.getTime() + 25);
+      timer = setTimeout(refresh, Math.min(60_000, nextLocalMidnight(now).getTime() - now.getTime() + 25));
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") refresh();
@@ -90,17 +104,11 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
     return start;
   }, [assignmentDates]);
 
-  const semesterStartTime = semesterStart.getTime();
   const weekDates = useMemo(() => Array.from({ length: 16 }, (_, index) =>
     semesterWeekDates(semesterStart, index)), [semesterStart]);
   const currentWeek = weekDates.findIndex(({ start, end }) =>
     nowTime !== null && nowTime >= start.getTime() && nowTime < end.getTime()) + 1;
-  const isDuringSemester = currentWeek > 0;
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
-
-  useEffect(() => {
-    setSelectedWeek(isDuringSemester ? currentWeek : 1);
-  }, [semesterStartTime, currentWeek, isDuringSemester]);
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
 
   const weeks: WeekData[] = Array.from({ length: 16 }, (_, i) => {
     const weekNum = i + 1;
@@ -124,12 +132,14 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
             points: a.points_possible,
             pointsLabel: assignmentPointsLabel(a),
             status: assignmentStatus(a, new Date(nowTime || Date.now())),
+            done: Boolean(a.is_completed_locally || a.is_submitted || a.is_graded),
+            canvasDone: Boolean(a.is_submitted || a.is_graded),
           });
         }
       });
     });
 
-    weekItems.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    weekItems.sort((a, b) => Number(a.done) - Number(b.done) || compareAssignmentDeadlines(a, b, nowTime ?? Date.now()));
 
     // Compute intensity
     const hasExam = weekItems.some((item) => item.type === "exam");
@@ -231,10 +241,12 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
             <button
               key={w.weekNum}
               type="button"
-              onClick={() => setSelectedWeek(w.weekNum)}
+              onClick={() => setSelectedWeek(previous => previous === w.weekNum ? null : w.weekNum)}
               aria-label={`Week ${w.weekNum}, ${w.isPastWeek ? "passed" : weekState}, ${w.items.length} scheduled ${w.items.length === 1 ? "deliverable" : "deliverables"}`}
               aria-current={w.isCurrentWeek ? "date" : undefined}
               aria-pressed={isSelected}
+              aria-expanded={isSelected}
+              aria-controls="weekly-deliverables"
               data-week-state={weekState}
               className={`relative flex h-20 cursor-pointer flex-col items-center justify-between rounded-lg border p-2 transition-all hover:border-emerald-400 ${style}`}
             >
@@ -260,7 +272,7 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
       </div>
 
       {/* Selected Week Detail Panel */}
-      <div className="mt-4 flex flex-col gap-3 border-t border-border/80 pt-3">
+      {selectedWeek !== null && <div id="weekly-deliverables" className="mt-4 flex flex-col gap-3 border-t border-border/80 pt-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold text-white px-2 py-0.5 rounded bg-surface-raised border border-border">
             Week {activeWeekData.weekNum} Scheduled Deliverables ({activeWeekData.items.length})
@@ -282,7 +294,10 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
               <span>Crunch Week: Overlapping Deliverables</span>
             </span>
           )}
+          <button type="button" onClick={() => { setSelectedWeek(null); document.querySelector<HTMLButtonElement>(`[data-testid="semester-workload-heatmap"] button[aria-pressed="true"]`)?.focus(); }} className="ml-auto flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-gray-300 hover:bg-surface-hover"><ChevronUp className="h-3 w-3" />Collapse deliverables</button>
         </div>
+        <p className="text-xs text-gray-400">Check off finished work here. This does not submit it to Canvas.</p>
+        {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
 
         <div
           aria-label={`Week ${activeWeekData.weekNum} scheduled deliverables`}
@@ -295,34 +310,37 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
           ) : (
             <div className="flex flex-col gap-2">
               {activeWeekData.items.map((item) => (
-                <button
-                  type="button"
-                  onClick={() => onSelectAssignment(item.id)}
-                  aria-label={`View assignment: ${item.name}`}
+                <div
                   key={item.id}
-                  className="flex w-full min-w-0 flex-col items-start gap-2 rounded-lg border border-border bg-surface-raised px-4 py-3 text-left text-xs hover:bg-surface-hover focus-visible:outline focus-visible:outline-emerald-400"
+                  className={`flex w-full min-w-0 items-start gap-3 rounded-lg border border-border p-3 ${item.done ? "bg-surface/50 text-gray-500" : "bg-surface-raised"}`}
                   data-testid="semester-workload-assignment-card"
+                  data-completed={item.done}
                 >
+                  <button type="button" role="checkbox" aria-checked={item.done} disabled={item.canvasDone || pending.has(item.id)} onClick={() => void toggleCompletion(item.id, !item.done)} aria-label={`${item.canvasDone ? "Completed in Canvas:" : item.done ? "Mark incomplete:" : "Mark complete:"} ${item.name}`} title={item.canvasDone ? "Submitted or graded in Canvas" : "Personal completion tracking"} className="mt-1 shrink-0 text-gray-400 hover:text-emerald-400 transition-colors disabled:cursor-default">
+                    {item.done ? <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-emerald-400 fill-emerald-500/20" /> : <Circle aria-hidden="true" className="h-5 w-5" />}
+                  </button>
+                  <button type="button" onClick={() => onSelectAssignment(item.id)} aria-label={`View assignment: ${item.name}`} className="min-w-0 flex-1 space-y-1 rounded text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-emerald-400">
                   <span
-                    className="w-full break-words font-bold text-[10px]"
-                    style={{ color: item.courseColor }}
+                    className="block break-words font-bold text-[10px]"
+                    style={{ color: item.done ? undefined : item.courseColor }}
                     title={item.courseCode}
                   >
                     {courseCodeLabel(item.courseCode)}
                   </span>
-                  <span className="w-full min-w-0 break-words text-sm font-medium text-gray-200" title={item.name}>
+                  <span className={`block min-w-0 break-words text-sm font-medium ${item.done ? "line-through text-gray-500" : "text-gray-200"}`} title={item.name}>
                     {item.name}
                   </span>
-                  <time dateTime={item.due_at} className="text-xs text-gray-300">Due {new Date(item.due_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>
-                  <span className={`text-[10px] font-semibold uppercase ${item.status === "Overdue" ? "text-rose-300" : "text-gray-400"}`} title={`${item.pointsLabel} · ${item.status}`}>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1"><time dateTime={item.due_at} className={`text-xs ${item.done ? "text-gray-500" : "text-gray-400"}`}>Due {new Date(item.due_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>
+                  <span className={`text-[10px] font-semibold uppercase ${item.status === "Overdue" ? "text-rose-300" : item.done ? "text-gray-500" : "text-gray-400"}`} title={`${item.pointsLabel} · ${item.status}`}>
                     {item.pointsLabel} · {item.status}
                   </span>
-                </button>
+                  </div></button>
+                </div>
               ))}
             </div>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

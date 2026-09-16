@@ -47,8 +47,8 @@ test("past weeks stay selectable and advance automatically at the next local wee
   await expect(page.getByTestId("semester-workload-assignment-card").first()).toBeVisible();
 });
 
-test("weekly deliverables stack fully expanded in due-date order on mobile and desktop", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-09-14T12:00:00-04:00") });
+test("weekly deliverables stack upcoming first and overdue newest first on mobile and desktop", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-09-16T12:00:00-04:00") });
   await page.route("**/api/courses", async route => {
     const response = await route.fetch(); const data = await response.json();
     data.courses.forEach((course: any) => { course.assignments = []; });
@@ -67,11 +67,13 @@ test("weekly deliverables stack fully expanded in due-date order on mobile and d
   const heatmapRows = await heatmap.locator("button").evaluateAll(buttons => buttons.slice(0, 9).map(button => (button as HTMLElement).offsetTop));
   expect(heatmapRows[0]).toBe(heatmapRows[7]);
   expect(heatmapRows[8]).toBeGreaterThan(heatmapRows[0]);
+  await expect(page.getByTestId("semester-workload-assignment-strip")).toHaveCount(0);
+  await heatmap.getByRole("button", { name: /^Week 5,/ }).click();
   const list = page.getByTestId("semester-workload-assignment-strip");
   const cards = list.getByTestId("semester-workload-assignment-card");
   await expect(list).toHaveAccessibleName("Week 5 scheduled deliverables");
   await expect(cards).toHaveCount(6);
-  expect(await cards.locator("time").evaluateAll(items => items.map(item => item.getAttribute("datetime")))).toEqual([14, 15, 16, 17, 18, 19].map(day => `2026-09-${day}T18:00:00-04:00`));
+  expect(await cards.locator("time").evaluateAll(items => items.map(item => item.getAttribute("datetime")))).toEqual([16, 17, 18, 19, 15, 14].map(day => `2026-09-${day}T18:00:00-04:00`));
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     const bounds = await cards.evaluateAll(items => items.map(item => { const rect = item.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width, clipped: item.scrollHeight > item.clientHeight }; }));
@@ -84,6 +86,6 @@ test("weekly deliverables stack fully expanded in due-date order on mobile and d
     expect(await list.evaluate(element => element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
-  await cards.last().click();
-  await expect(page.getByRole("dialog")).toContainText("Deliverable 19:");
+  await cards.last().getByRole("button").click();
+  await expect(page.getByRole("dialog")).toContainText("Deliverable 14:");
 });

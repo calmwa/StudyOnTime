@@ -27,6 +27,14 @@ for (const mobile of [false, true]) {
     await page.getByLabel("Demo password").fill("CoursePilotDemo!");
     await page.getByRole("button", { name: "Log in to demo" }).click();
     await expect(page.getByRole("heading", { name: "Your sample workspace" })).toBeVisible();
+    const navigation = page.getByRole("navigation", { name: "Dashboard sections" });
+    for (const id of ["overview", "workload", "tasks", "courses", "announcements", "deadlines", "study-tools"]) {
+      await expect(page.locator(`#${id}`)).toHaveCount(1);
+      const link = navigation.locator(`a[href="#${id}"]`);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator(`#${id}`)).toBeFocused();
+    }
     await expect(page.getByRole("region", { name: "Upcoming deadlines" }).getByRole("button", { name: "View assignment: Build a search index", exact: true })).toBeVisible();
     await page.getByRole("region", { name: "Upcoming deadlines" }).getByRole("button", { name: "View assignment: Build a search index", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Build a search index" });
@@ -56,6 +64,31 @@ for (const mobile of [false, true]) {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Could not save that simulated score. Please try again.")).toHaveCount(0);
     await page.getByRole("button", { name: "Close course details" }).click();
+    await page.getByTestId("semester-workload-heatmap").locator('button[aria-current="date"]').click();
+    const weekly = page.getByTestId("semester-workload-assignment-strip");
+    await weekly.getByRole("checkbox", { name: "Mark complete: Build a search index", exact: true }).click();
+    await expect(weekly.getByRole("checkbox", { name: "Mark incomplete: Build a search index", exact: true })).toBeChecked();
+    await weekly.getByRole("checkbox", { name: "Mark incomplete: Build a search index", exact: true }).click();
+    await page.getByRole("button", { name: "Collapse deliverables", exact: true }).click();
+    const announcements = page.getByRole("region", { name: "Announcements", exact: true });
+    await expect(announcements).toContainText("Project submission checklist");
+    await announcements.getByTitle("Mark as read", { exact: true }).first().click();
+    await expect(announcements.getByTitle("Mark as read", { exact: true })).toHaveCount(2);
+    await page.getByRole("button", { name: "Open weekly planner", exact: true }).click();
+    const planner = page.getByRole("dialog", { name: "Weekly study plan", exact: true });
+    await planner.getByLabel("Daily study budget").selectOption("1");
+    await planner.getByRole("button", { name: "Generate sample plan" }).click();
+    await expect(planner.getByRole("status")).toContainText("sample sessions");
+    await expect(planner.getByRole("heading", { level: 3 })).toHaveCount(7);
+    await planner.getByRole("button", { name: "Close preview panel" }).click();
+    await page.getByRole("button", { name: "Sync Canvas", exact: true }).click();
+    const connection = page.getByRole("dialog", { name: "Connect your own Canvas account", exact: true });
+    await expect(connection).toContainText("fictional Canvas-style courses");
+    await expect(connection.getByRole("link", { name: "Create your account" })).toHaveAttribute("href", "/sign-up");
+    await page.keyboard.press("Escape");
+    await page.mouse.move(700, 0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.screenshot({ path: `.local-test/screenshots/public-demo-overview-${mobile ? "mobile" : "desktop"}.png` });
     await page.screenshot({ path: `.local-test/screenshots/public-demo-${mobile ? "mobile" : "desktop"}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole("button", { name: "Exit preview" }).click();

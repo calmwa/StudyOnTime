@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const userId = requireTenantUserId(request);
     if (isMysqlConfigured()) {
       await ensurePrismaTenantUser(userId);
-      const rows = await prisma.announcement.findMany({ where: { userId }, orderBy: { postedAt: "desc" }, include: { course: { select: { code: true, name: true, color: true } } } });
+      const rows = await prisma.announcement.findMany({ where: { userId, course: { isHidden: false } }, orderBy: { postedAt: "desc" }, include: { course: { select: { code: true, name: true, color: true } } } });
       return NextResponse.json({ announcements: rows.map((row) => ({ ...row, user_id: row.userId, course_id: row.courseId, canvas_id: row.canvasId, posted_at: row.postedAt.toISOString(), author_name: row.authorName, is_read: row.isRead, course_code: row.course.code, course_name: row.course.name, course_color: row.course.color })) });
     }
     const db = getDb();
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       SELECT a.*, c.code as course_code, c.name as course_name, c.color as course_color
       FROM announcements a
       JOIN courses c ON a.course_id = c.id
-      WHERE a.user_id = ?
+      WHERE a.user_id = ? AND c.is_hidden = 0
       ORDER BY a.posted_at DESC
     `).all(userId);
 

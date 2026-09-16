@@ -117,6 +117,22 @@ test("MySQL Canvas imports recover from the production schema failure and isolat
     assert.ok((await prisma.announcement.findMany({ where: { userId: a } })).every(item => item.title === "Course update"));
     assert.ok(visited.some(url => url.includes("assignment_groups?page=2")));
     assert.ok(logs.every(line => !line.includes("fixture-a") && !line.includes("fixture-b")));
+    await prisma.assignment.updateMany({ where: { userId: a, canvasId: 34567 }, data: { completedLocally: true } });
+    await sync(a);
+    assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { userId_canvasId: { userId: a, canvasId: 34567 } } })).completedLocally, true);
+    assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { userId_canvasId: { userId: b, canvasId: 34567 } } })).completedLocally, false);
+    // Selection is per account and changing it bypasses the normal sync cache.
+    malformedAnnouncements = false; large = false;
+    await syncCanvasToDatabase("fixture-a", "https://canvas.example.edu", [12345], a, false);
+    assert.equal(await prisma.course.count({ where: { userId: a, isHidden: false } }), 1);
+    assert.equal(await prisma.course.count({ where: { userId: b, isHidden: false } }), 2);
+    visited.length = 0;
+    await sync(a);
+    assert.ok(!visited.some(url => url.includes("/courses/12346/") || url.includes("course_12346")));
+    assert.equal(await prisma.course.count({ where: { userId: a } }), 2, "Deselected records are retained");
+    await syncCanvasToDatabase("fixture-a", "https://canvas.example.edu", [], a, false);
+    await sync(a);
+    assert.equal(await prisma.course.count({ where: { userId: a, isHidden: false } }), 0);
   } finally {
     if (missingColumn) await prisma.$executeRawUnsafe("ALTER TABLE assignments ADD COLUMN points_possible_known BOOLEAN NOT NULL DEFAULT true");
     for (const document of await prisma.document.findMany({ where: { userId: { in: [a, b] }, storedPath: { not: null } } })) await deleteStoredDocument(document.userId, document.storedPath!);

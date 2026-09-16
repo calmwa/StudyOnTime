@@ -27,6 +27,7 @@ model User {
   requestBudgets RequestBudget[]
   notificationPreference NotificationPreference?
   notifications Notification[]
+  aiSummaries AiSummary[]
 
   @@map("users")
 }
@@ -38,6 +39,7 @@ model UserSettings {
   encryptedCanvasToken String?   @map("encrypted_canvas_token") @db.Text
   aiCreditsUsed        Int       @default(0) @map("ai_credits_used")
   schedulerPrefsJson   String?   @map("scheduler_prefs_json") @db.Text
+  canvasCourseSelectionJson String? @map("canvas_course_selection_json") @db.Text
   lastSyncedAt         DateTime? @map("last_synced_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
   user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -68,6 +70,7 @@ model Course {
   announcements Announcement[]
   documents   Document[]
   chunks      DocumentChunk[]
+  aiSummaries AiSummary[]
 
   @@unique([userId, canvasId])
   @@index([userId])
@@ -102,6 +105,7 @@ model Assignment {
   pointsPossible  Float               @default(100) @map("points_possible")
   scoreReceived   Float?              @map("score_received")
   isSubmitted     Boolean             @default(false) @map("is_submitted")
+  completedLocally Boolean            @default(false) @map("is_completed_locally")
   isGraded        Boolean             @default(false) @map("is_graded")
   isExcused       Boolean             @default(false) @map("is_excused")
   omitFromFinalGrade Boolean          @default(false) @map("omit_from_final_grade")
@@ -291,4 +295,24 @@ model Notification {
   @@index([userId, expiresAt, createdAt])
   @@index([userId, kind, sourceId])
   @@map("notifications")
+}
+
+// Content-versioned, tenant-private summaries and measured usage per generation.
+model AiSummary {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  payload String? @db.Text
+  leaseUntil DateTime @map("lease_until")
+  leaseToken String @map("lease_token")
+  provider String?
+  model String?
+  inputTokens Int? @map("input_tokens")
+  outputTokens Int? @map("output_tokens")
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("ai_summaries")
 }

@@ -80,10 +80,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fetchCoursesForSelection = async () => {
     setIsLoadingCourses(true);
     try {
-      const data = await requestJSON<{ courses: any[] }>("/api/canvas/courses", { signal: AbortSignal.timeout(20_000) });
+      const data = await requestJSON<{ courses: any[]; selectedCourseIds?: number[] | null }>("/api/canvas/courses", { signal: AbortSignal.timeout(20_000) });
       if (!Array.isArray(data.courses)) throw new Error("Unable to load Canvas courses. Please try again.");
       setAvailableCourses(data.courses);
-      setSelectedCourseIds(data.courses.map((c: any) => c.id));
+      setSelectedCourseIds(data.selectedCourseIds ?? data.courses.map((c: any) => c.id));
     } finally {
       setIsLoadingCourses(false);
     }
