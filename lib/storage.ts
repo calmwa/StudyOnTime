@@ -51,3 +51,18 @@ export async function deleteStoredDocument(userId: string, storedPath: string) {
     await remote.client.send(new DeleteObjectCommand({ Bucket: remote.bucket, Key: key }));
   } else await rm(path.join(process.cwd(), "uploads", key), { force: true });
 }
+
+/** Private bytes for the Study Buddy viewer; never expose storage credentials to the client. */
+export async function readStoredDocument(userId: string, storedPath: string): Promise<Uint8Array> {
+  const key = checkedKey(userId, storedPath);
+  if (storedPath.startsWith("s3:")) {
+    const remote = storage();
+    if (!remote) throw new Error("Object storage is not configured");
+    const response = await remote.client.send(new GetObjectCommand({ Bucket: remote.bucket, Key: key }));
+    if (!response.Body || (response.ContentLength ?? Infinity) > 4 * 1024 * 1024) throw new Error("Preview exceeds the current size limit");
+    return response.Body.transformToByteArray();
+  }
+  const bytes = await readFile(path.join(process.cwd(), "uploads", key));
+  if (bytes.length > 4 * 1024 * 1024) throw new Error("Preview exceeds the current size limit");
+  return new Uint8Array(bytes);
+}

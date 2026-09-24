@@ -47,3 +47,10 @@ export function rankChunks(chunks: RetrievedChunk[], query: string, limit = 6): 
     return { ...chunk, score };
   }).filter((chunk) => chunk.score > 0).sort((a, b) => b.score - a.score).slice(0, Math.max(1, Math.min(limit, 10)));
 }
+
+/** Never merge chunks across PDF page boundaries. Legacy/non-PDF chunks have no page. */
+export function chunkExtractedDocument(document: { text: string; pages?: { pageNumber: number; text: string }[] }) {
+  return document.pages
+    ? document.pages.flatMap(page => chunkText(page.text).map(content => ({ content, pageNumber: page.pageNumber })))
+    : chunkText(document.text).map(content => ({ content, pageNumber: null }));
+}

@@ -1,7 +1,7 @@
 export type AIMessage = { role: "system" | "user" | "assistant"; content: string };
 export type AIProvider = "openai" | "gemini" | "ollama";
 
-export interface AIOptions { maxOutputTokens?: number; }
+export interface AIOptions { maxOutputTokens?: number; reasoningEffort?: "low"; }
 export interface AIResult {
   provider: AIProvider;
   text: string;
@@ -67,7 +67,10 @@ async function generateOpenAI(messages: AIMessage[], options: AIOptions): Promis
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, input: messages, store: false, max_output_tokens: options.maxOutputTokens ?? 4096 }),
+    body: JSON.stringify({ model, input: messages, store: false, max_output_tokens: options.maxOutputTokens ?? 4096,
+      // Opt-in for the original GPT-5 family only; leave other models and features unchanged.
+      ...(options.reasoningEffort && /^gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(model) ? { reasoning: { effort: options.reasoningEffort } } : {}),
+    }),
     redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });

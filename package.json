@@ -23,7 +23,8 @@
     "check:clerk": "node scripts/check-clerk.cjs",
     "check:clerk:browser": "node scripts/check-clerk-browser.cjs",
     "check:services": "tsx scripts/check-services.ts",
-    "check:ai": "tsx scripts/check-ai.ts"
+    "check:ai": "tsx scripts/check-ai.ts",
+    "check:study": "tsx scripts/check-study-workspace.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",
@@ -34,6 +35,7 @@
     "better-sqlite3": "^11.8.1",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
+    "inngest": "4.21.0",
     "jszip": "3.10.2",
     "lucide-react": "^0.474.0",
     "mammoth": "1.12.2",

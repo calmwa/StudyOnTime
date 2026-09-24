@@ -1,5 +1,6 @@
 "use client";
 
+import { studyBuddyEnabled } from "@/lib/study-buddy-release";
 import { useContext } from "react";
 import { PreviewContext } from "./PreviewContext";
 import { AISummary } from "./AISummary";
@@ -21,6 +22,7 @@ export function AssignmentDetails({ assignment, now }: { assignment: AssignmentI
   const overview = assignmentOverview(assignment);
   const resources = assignmentResources(assignment.description, assignment.canvas_url);
   return <>
+          {!preview && studyBuddyEnabled() && <a href={`/study?assignment=${encodeURIComponent(assignment.id)}`} className="mt-3 inline-block rounded-lg bg-violet-600 px-4 py-2 text-sm text-white">Study this assignment</a>}
           <p className={`mt-3 font-semibold ${assignmentStatus(assignment, new Date(now)) === "Overdue" ? "text-rose-400" : "text-gray-300"}`}>{assignmentStatus(assignment, new Date(now))}</p>
           {safeCanvasUrl(assignment.canvas_url) && <a href={safeCanvasUrl(assignment.canvas_url)!} target="_blank" rel="noreferrer" className="inline-block mt-3 text-sm text-blue-300 underline">Open assignment in Canvas</a>}
           {resources.length > 0 && <nav aria-label="Assignment study resources" className="mt-4 rounded-lg border border-border p-3"><h3 className="text-sm font-semibold">Study modules and resources</h3><ul className="mt-2 space-y-2">{resources.map(resource => <li key={resource.url}><a href={resource.url} target="_blank" rel="noreferrer" className="text-sm text-blue-300 underline break-words">{resource.title} ↗</a></li>)}</ul></nav>}

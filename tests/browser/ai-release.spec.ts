@@ -14,5 +14,9 @@ test("Study Buddy is hidden while unavailable AI preserves original policies and
   await expect(page.getByRole("dialog")).toContainText("Assignment overview");
   await expect(page.getByRole("dialog")).toContainText("Late work requires instructor approval.");
   await expect(page.getByText("AI unavailable",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Study this assignment" })).toHaveCount(0);
+  expect((await request.get("/study?assignment=example")).status()).toBe(404);
+  expect((await request.get("/api/study/workspace?assignment=example")).status()).toBe(404);
+  expect((await request.get("/api/study/source?id=example&hash=example&page=1")).status()).toBe(404);
   expect((await request.post("/api/rag/query", {data:{query:"test question"}})).status()).toBe(404);
 });

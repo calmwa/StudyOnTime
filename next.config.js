@@ -9,7 +9,7 @@ const nextConfig = {
       : ".next",
   serverExternalPackages: ["better-sqlite3", "pdfjs-dist"],
   // The Node MySQL driver reads its CA from the runtime filesystem.
-  outputFileTracingIncludes: { "/api/**/*": ["./prisma/certs/*.pem", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  outputFileTracingIncludes: { "/api/**/*": ["./prisma/certs/*.pem", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/pdfjs-dist/build/pdf.worker.min.mjs"] },
   async headers() {
     return [{ source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] }, {
       source: "/(.*)",

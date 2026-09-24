@@ -16,12 +16,14 @@ export async function DELETE(request: Request) {
         const running = await tx.syncJob.count({ where: { userId, status: "running" } });
         if (running) throw new Error("Wait for your current sync to finish before deleting data");
         await tx.syncJob.deleteMany({ where: { userId } });
+        await tx.studyImport.updateMany({ where: { userId }, data: { enabled: false, status: "disabled", revision: { increment: 1 } } });
         return tx.document.findMany({ where: { userId }, select: { storedPath: true } });
       });
       for (const document of documents) if (document.storedPath) await deleteStoredDocument(userId, document.storedPath);
       await prisma.user.deleteMany({ where: { id: userId } });
     } else {
       const db = getDb();
+      db.prepare("UPDATE study_imports SET enabled=0,status='disabled',revision=revision+1 WHERE user_id=?").run(userId);
       const documents = db.prepare("SELECT stored_path FROM documents WHERE user_id = ? AND stored_path IS NOT NULL").all(userId) as { stored_path: string }[];
       for (const document of documents) await deleteStoredDocument(userId, document.stored_path);
       db.transaction(() => {

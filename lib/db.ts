@@ -284,6 +284,36 @@ function initSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_document_chunks_user_course ON document_chunks(user_id, course_id);
   `);
 
+  if (!(db.prepare("PRAGMA table_info(document_chunks)").all() as { name: string }[]).some(column => column.name === "page_number")) db.exec("ALTER TABLE document_chunks ADD COLUMN page_number INTEGER");
+  db.exec(`CREATE TABLE IF NOT EXISTS study_conversations (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, course_id TEXT NOT NULL, assignment_id TEXT NOT NULL,
+    messages_json TEXT NOT NULL, sources_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(user_id, assignment_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY(assignment_id) REFERENCES assignments(id) ON DELETE CASCADE
+  )`);
+
+  db.exec(`CREATE TABLE IF NOT EXISTS study_imports (
+    course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, run_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued', requested_at REAL NOT NULL, synced_at REAL,
+    last_error TEXT, revision INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_study_imports_due ON study_imports(enabled,status,requested_at);
+  CREATE TABLE IF NOT EXISTS study_materials (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    canvas_file_id INTEGER NOT NULL, fingerprint TEXT NOT NULL, name TEXT NOT NULL,
+    status TEXT NOT NULL, message TEXT, document_id TEXT, page_count INTEGER NOT NULL DEFAULT 0,
+    text_pages INTEGER NOT NULL DEFAULT 0, UNIQUE(course_id,canvas_file_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_study_materials_user_course ON study_materials(user_id,course_id);`);
+  const documentColumns = db.prepare("PRAGMA table_info(documents)").all() as { name: string }[];
+  if (!documentColumns.some(column => column.name === "study_available")) db.exec("ALTER TABLE documents ADD COLUMN study_available INTEGER NOT NULL DEFAULT 1");
+  if (!documentColumns.some(column => column.name === "material_id")) db.exec("ALTER TABLE documents ADD COLUMN material_id TEXT REFERENCES study_materials(id) ON DELETE SET NULL");
+
   // Ensure default tenant user exists
   db.prepare(`
     INSERT OR IGNORE INTO users (id, email, name, tier)

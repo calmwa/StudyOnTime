@@ -66,3 +66,27 @@ test("OpenAI fails closed on missing keys, provider errors, incomplete responses
     assert.equal(calls, 3);
   } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
 });
+
+test("Study Buddy can lower GPT-5 reasoning without changing other feature or model defaults", async t => {
+  const previous = { ...process.env };
+  Object.assign(process.env, { AI_PROVIDER: "openai", OPENAI_API_KEY: "fixture", OPENAI_MODEL: "gpt-5-nano" });
+  const bodies: { reasoning?: { effort: string }; max_output_tokens: number }[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "Use the lecture equation [Source 1]." }] }] });
+  });
+  try {
+    const messages = [{ role: "user" as const, content: "Explain bending stress" }];
+    await generateAIResponse(messages, undefined, { maxOutputTokens: 1600, reasoningEffort: "low" });
+    await generateAIResponse(messages);
+    process.env.OPENAI_MODEL = "gpt-4.1-mini";
+    await generateAIResponse(messages, undefined, { maxOutputTokens: 1600, reasoningEffort: "low" });
+    assert.deepEqual(bodies[0].reasoning, { effort: "low" });
+    assert.equal(bodies[0].max_output_tokens, 1600);
+    assert.equal(bodies[1].reasoning, undefined); assert.equal(bodies[1].max_output_tokens, 4096);
+    assert.equal(bodies[2].reasoning, undefined);
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
+    Object.assign(process.env, previous);
+  }
+});

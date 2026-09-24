@@ -33,9 +33,10 @@ test("API authentication, CSRF, tenant settings and Canvas credential boundaries
         const options = { method, ...(method === "GET" ? {} : { body: "{}", headers: { "content-type": "application/json" } }) };
         const response = await mod[method](new Request("https://coursepilot.example/api/test", options), { params: Promise.resolve({ id: "victim-id" }) });
         // Public preview logout only clears its own cookie; it needs no tenant session.
+        const workerEndpoint = relative === "inngest/route.ts"; // Inngest uses its signed worker protocol; disabled by default.
         const publicLogout = relative === "demo/session/route.ts" && method === "DELETE";
-        assert.equal(response.status, publicLogout ? 200 : relative.includes("jobs/process") ? 503 : 401, `${relative} ${method} must enforce its authentication boundary`);
-        if (method !== "GET" && !relative.includes("jobs/process")) {
+        assert.equal(response.status, publicLogout ? 200 : workerEndpoint ? 404 : relative.includes("jobs/process") ? 503 : 401, `${relative} ${method} must enforce its authentication boundary`);
+        if (method !== "GET" && !workerEndpoint && !relative.includes("jobs/process")) {
           mutations++;
           const crossSite = new Request("https://coursepilot.example/api/test", { ...options, headers: { authorization: `Bearer ${token}`, origin: "https://attacker.example", "content-type": "application/json" } });
           assert.equal((await mod[method](crossSite, { params: Promise.resolve({ id: "victim-id" }) })).status, 403, `${relative} ${method} must reject CSRF`);

@@ -22,7 +22,7 @@ async function validateDocxArchive(buffer: Buffer) {
   }
 }
 
-export async function extractDocumentText(buffer: Buffer, fileName: string, contentType?: string): Promise<{ text: string; format: string }> {
+export async function extractDocumentText(buffer: Buffer, fileName: string, contentType?: string): Promise<{ text: string; format: string; pages?: { pageNumber: number; text: string }[] }> {
   if (buffer.byteLength > 15 * 1024 * 1024) throw new Error("Document exceeds the size limit");
   const lower = fileName.toLowerCase();
   if (contentType === "application/pdf" || lower.endsWith(".pdf")) {
@@ -34,7 +34,9 @@ export async function extractDocumentText(buffer: Buffer, fileName: string, cont
       const document = await loading.promise;
       if (document.numPages > 300) throw new Error("PDF documents must contain 300 pages or fewer");
       let text = "";
+      const pages: { pageNumber: number; text: string }[] = [];
       for (let index = 1; index <= document.numPages; index++) {
+        const pageStart = text.length;
         const page = await document.getPage(index);
         const stream = page.streamTextContent().getReader();
         try {
@@ -48,9 +50,10 @@ export async function extractDocumentText(buffer: Buffer, fileName: string, cont
             }
           }
         } finally { stream.releaseLock(); page.cleanup(); }
+        pages.push({ pageNumber: index, text: text.slice(pageStart).trim() });
         text += "\n";
       }
-      return { text, format: "pdf" };
+      return { text, format: "pdf", pages };
     } finally { await loading.destroy(); }
   }
   if (contentType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || lower.endsWith(".docx")) {

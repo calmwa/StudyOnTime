@@ -29,7 +29,13 @@ model User {
   notifications Notification[]
   aiSummaries AiSummary[]
 
+  studyConversations StudyConversation[]
+
+  studyImports StudyImport[]
+  studyMaterials StudyMaterial[]
+
   @@map("users")
+
 }
 
 model UserSettings {
@@ -72,9 +78,15 @@ model Course {
   chunks      DocumentChunk[]
   aiSummaries AiSummary[]
 
+  studyConversations StudyConversation[]
+
+  studyImport StudyImport?
+  studyMaterials StudyMaterial[]
+
   @@unique([userId, canvasId])
   @@index([userId])
   @@map("courses")
+
 }
 
 model AssignmentCategory {
@@ -117,9 +129,12 @@ model Assignment {
   category        AssignmentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tasks           StudyTask[]
 
+  studyConversations StudyConversation[]
+
   @@unique([userId, canvasId])
   @@index([userId, courseId, dueAt])
   @@map("assignments")
+
 }
 
 model StudyTask {
@@ -179,6 +194,10 @@ model Document {
   course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
   chunks         DocumentChunk[]
 
+  studyAvailable Boolean @default(true) @map("study_available")
+  materialId String? @map("material_id")
+  material StudyMaterial? @relation(fields: [materialId], references: [id], onDelete: SetNull)
+
   @@unique([userId, canvasFileId])
   @@index([fileHash])
   @@map("documents")
@@ -190,6 +209,7 @@ model DocumentChunk {
   documentId  String   @map("document_id")
   courseId    String   @map("course_id")
   chunkIndex  Int      @map("chunk_index")
+  pageNumber  Int?     @map("page_number")
   content     String   @db.Text
   tokenCount  Int      @default(0) @map("token_count")
   createdAt   DateTime @default(now()) @map("created_at")
@@ -315,4 +335,56 @@ model AiSummary {
 
   @@index([userId, createdAt])
   @@map("ai_summaries")
+}
+
+model StudyConversation {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  assignmentId String @map("assignment_id")
+  messagesJson String @db.LongText @map("messages_json")
+  sourcesJson String @db.Text @map("sources_json")
+  revision Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@unique([userId, assignmentId])
+  @@map("study_conversations")
+}
+
+model StudyImport {
+  courseId String @id @map("course_id")
+  userId String @map("user_id")
+  domain String
+  enabled Boolean @default(false)
+  runId String @map("run_id")
+  status String @default("queued")
+  requestedAt Float @map("requested_at")
+  syncedAt Float? @map("synced_at")
+  lastError String? @db.Text @map("last_error")
+  revision Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@index([enabled, status, requestedAt])
+  @@map("study_imports")
+}
+
+model StudyMaterial {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  canvasFileId Int @map("canvas_file_id")
+  fingerprint String
+  name String @db.Text
+  status String
+  message String? @db.Text
+  documentId String? @map("document_id")
+  pageCount Int @default(0) @map("page_count")
+  textPages Int @default(0) @map("text_pages")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  documents Document[]
+  @@unique([courseId, canvasFileId])
+  @@index([userId, courseId])
+  @@map("study_materials")
 }
