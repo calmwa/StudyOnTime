@@ -1,4 +1,5 @@
 import { saveCanvasGradebook } from "./canvas-prisma-snapshot";
+import { replaceAssignmentFileLinksSqlite } from "./assignment-file-links";
 import { getCanvasCourseSelection, saveCanvasCourseSelection } from "./canvas-course-selection";
 import { logCanvasSyncFailure, canvasPersistenceMessage } from "./canvas-sync-errors";
 import { UNIVERSITIES } from "./universities";
@@ -356,13 +357,17 @@ export async function fetchCanvasAnnouncements(
 export async function fetchCanvasCourseFiles(
   courseId: number,
   rawToken: string,
-  domain: string = DEFAULT_UNCC_DOMAIN
+  domain: string = DEFAULT_UNCC_DOMAIN,
+  strictListing = false
 ): Promise<CanvasFile[]> {
   const token = resolveToken(rawToken);
   const base = normalizeCanvasDomain(domain);
   const url = `${base}/api/v1/courses/${courseId}/files?sort=updated_at&order=desc&per_page=50`;
 
   const files = await fetchCanvasPages<CanvasFile>(url, token, `files for course ${courseId}`);
+  if (strictListing && files.some(f => !f || !Number.isSafeInteger(f.id) || f.id < 1 || typeof f.display_name !== "string")) {
+    throw new CanvasApiError("Canvas returned incomplete file metadata.", 502);
+  }
   // Filter for relevant learning documents
   return files.filter((f) => {
     if (!f || typeof f.id !== "number" || typeof f.display_name !== "string") return false;
@@ -493,7 +498,7 @@ export async function syncCanvasToDatabase(
                 ON CONFLICT(user_id, canvas_id) DO UPDATE SET
                   name=excluded.name,
                   category_id=excluded.category_id,
-                  description=excluded.description,
+                  description=CASE WHEN ? THEN excluded.description ELSE assignments.description END,
                   due_at=excluded.due_at,
                   points_possible=excluded.points_possible,
                   score_received=CASE WHEN ? THEN excluded.score_received ELSE assignments.score_received END,
@@ -518,6 +523,7 @@ export async function syncCanvasToDatabase(
                 asgType,
                 Number(assignmentStatus.isExcused || false),
                 Number(assignmentStatus.omitFromFinalGrade || false),
+                Number("description" in asg),
                 asg.submission && "score" in asg.submission ? 1 : 0,
                 "isSubmitted" in assignmentStatus ? 1 : 0,
                 asg.submission && "score" in asg.submission ? 1 : 0,
@@ -525,6 +531,11 @@ export async function syncCanvasToDatabase(
                 "omitFromFinalGrade" in assignmentStatus ? 1 : 0
               );
               db.prepare("UPDATE assignments SET points_possible_known = ? WHERE id = ? AND user_id = ?").run(Number(asg.points_possible != null), asgLocalId, userId);
+              if ("description" in asg) {
+                const saved = db.prepare("SELECT id FROM assignments WHERE user_id=? AND course_id=? AND canvas_id=?").get(userId, courseLocalId, asg.id) as { id: string } | undefined;
+                if (saved) replaceAssignmentFileLinksSqlite(db, { userId, courseId: courseLocalId, courseCanvasId: c.id, domain,
+                  assignments: [{ id: saved.id, description: asg.description || "" }] });
+              }
             }
           }
         }
@@ -621,7 +632,7 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
       await prisma.$transaction(async (tx) => {
         await saveCanvasGradebook(tx, userId, course.id, groups, (operation, resourceId, fields) => {
           context.operation = operation; context.resourceId = resourceId; context.fields = fields;
-        });
+        }, { domain, courseCanvasId: c.id });
         context.operation = "gradebook.transaction.commit";
       }, { maxWait: 5_000, timeout: Math.max(1, Math.min(30_000, deadline - Date.now())) });
       context.operation = "syllabus.save"; context.resourceId = c.id;

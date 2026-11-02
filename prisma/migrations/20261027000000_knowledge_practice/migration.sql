@@ -1,0 +1,36 @@
+CREATE TABLE `knowledge_practice_rubrics` (
+ `id` VARCHAR(191) NOT NULL,
+ `user_id` VARCHAR(191) NOT NULL,
+ `course_id` VARCHAR(191) NOT NULL,
+ `assignment_id` VARCHAR(191) NOT NULL,
+ `evidence_id` VARCHAR(191) NOT NULL,
+ `item_id` VARCHAR(191) NOT NULL,
+ `item_version` VARCHAR(191) NOT NULL,
+ `rubric_version` VARCHAR(191) NOT NULL,
+ `review_state` VARCHAR(191) NOT NULL,
+ `definition` LONGTEXT NOT NULL,
+ `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CONSTRAINT `knowledge_practice_rubrics_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_rubrics_course_id_fkey` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_rubrics_assignment_id_fkey` FOREIGN KEY (`assignment_id`) REFERENCES `assignments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_rubrics_evidence_id_fkey` FOREIGN KEY (`evidence_id`) REFERENCES `knowledge_evidence` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ PRIMARY KEY (`id`),
+ INDEX `knowledge_practice_rubrics_owner_assignment_idx` (`user_id`,`assignment_id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE TABLE `knowledge_practice_attempts` (
+ `id` VARCHAR(191) NOT NULL,
+ `user_id` VARCHAR(191) NOT NULL,
+ `course_id` VARCHAR(191) NOT NULL,
+ `assignment_id` VARCHAR(191) NOT NULL,
+ `rubric_id` VARCHAR(191) NOT NULL,
+ `input_fingerprint` VARCHAR(191) NOT NULL,
+ `response` LONGTEXT NOT NULL,
+ `result` LONGTEXT NOT NULL,
+ `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CONSTRAINT `knowledge_practice_attempts_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_attempts_course_id_fkey` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_attempts_assignment_id_fkey` FOREIGN KEY (`assignment_id`) REFERENCES `assignments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ CONSTRAINT `knowledge_practice_attempts_rubric_id_fkey` FOREIGN KEY (`rubric_id`) REFERENCES `knowledge_practice_rubrics` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+ PRIMARY KEY (`id`),
+ INDEX `knowledge_practice_attempts_owner_assignment_idx` (`user_id`,`assignment_id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { categoryPriorityWeight, isActionableAssignment } from "../lib/assignment-eligibility.ts";
+import { assignmentStatus } from "../lib/assignment-status.ts";
 
 test("recommendations exclude graded, submitted, and excused assignments", () => {
   assert.equal(isActionableAssignment({ is_graded: true }), false);
   assert.equal(isActionableAssignment({ is_submitted: true }), false);
   assert.equal(isActionableAssignment({ is_excused: true }), false);
   assert.equal(isActionableAssignment({ omit_from_final_grade: true }), false);
+  const omitted = { omit_from_final_grade: true, is_submitted: false };
+  assert.equal(assignmentStatus(omitted).eligibleForStudyRecommendation, true, "grade omission does not establish study completion");
   assert.equal(isActionableAssignment({}), true);
 });
 

@@ -24,7 +24,15 @@
     "check:clerk:browser": "node scripts/check-clerk-browser.cjs",
     "check:services": "tsx scripts/check-services.ts",
     "check:ai": "tsx scripts/check-ai.ts",
-    "check:study": "tsx scripts/check-study-workspace.ts"
+    "check:study": "tsx scripts/check-study-workspace.ts",
+    "check:knowledge-mirror:practice-evaluation": "tsx scripts/check-knowledge-practice-evaluation.ts",
+    "prepare:knowledge-mirror:practice": "tsx scripts/prepare-knowledge-practice.ts",
+    "check:knowledge-mirror:assessment": "tsx scripts/check-knowledge-assessment.ts",
+    "check:knowledge-mirror": "tsx scripts/check-knowledge-mirror.ts",
+    "check:knowledge-mirror:worker": "tsx scripts/check-knowledge-worker.ts",
+    "check:study:mysql": "node scripts/check-study-mysql.cjs",
+    "check:study:readiness": "tsx scripts/check-study-readiness.ts",
+    "check:study:worker": "tsx scripts/check-study-worker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

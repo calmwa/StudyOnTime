@@ -1,3 +1,4 @@
+import { deleteStudyNamespace } from "@/lib/study-vector-client";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { isMysqlConfigured, prisma } from "@/lib/prisma";
@@ -17,15 +18,19 @@ export async function DELETE(request: Request) {
         if (running) throw new Error("Wait for your current sync to finish before deleting data");
         await tx.syncJob.deleteMany({ where: { userId } });
         await tx.studyImport.updateMany({ where: { userId }, data: { enabled: false, status: "disabled", revision: { increment: 1 } } });
-        return tx.document.findMany({ where: { userId }, select: { storedPath: true } });
+        await tx.document.updateMany({where:{userId},data:{studyAvailable:false}});
+        return tx.document.findMany({ where: { userId }, select: { storedPath: true, vectorIndex: true } });
       });
+      if (documents.some(d=>d.vectorIndex)) await deleteStudyNamespace(userId);
       for (const document of documents) if (document.storedPath) await deleteStoredDocument(userId, document.storedPath);
       await prisma.user.deleteMany({ where: { id: userId } });
     } else {
       const db = getDb();
       db.prepare("UPDATE study_imports SET enabled=0,status='disabled',revision=revision+1 WHERE user_id=?").run(userId);
-      const documents = db.prepare("SELECT stored_path FROM documents WHERE user_id = ? AND stored_path IS NOT NULL").all(userId) as { stored_path: string }[];
-      for (const document of documents) await deleteStoredDocument(userId, document.stored_path);
+      db.prepare("UPDATE documents SET study_available=0 WHERE user_id=?").run(userId);
+      const documents = db.prepare("SELECT stored_path,vector_index FROM documents WHERE user_id = ?").all(userId) as { stored_path: string|null; vector_index:string|null }[];
+      if (documents.some(d=>d.vector_index)) await deleteStudyNamespace(userId);
+      for (const document of documents) if (document.stored_path) await deleteStoredDocument(userId, document.stored_path);
       db.transaction(() => {
         for (const table of ["document_chunks", "documents", "study_tasks", "assignments", "assignment_categories", "announcements", "courses", "user_settings"]) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
         db.prepare("DELETE FROM users WHERE id = ?").run(userId);

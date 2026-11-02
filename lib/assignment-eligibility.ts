@@ -1,3 +1,5 @@
+import { assignmentStatus } from "./assignment-status.ts";
+
 export interface RecommendationAssignment {
   is_graded?: boolean | number;
   is_submitted?: boolean | number;
@@ -14,7 +16,9 @@ export interface RecommendationCategory {
 }
 
 export function isActionableAssignment(assignment: RecommendationAssignment): boolean {
-  return !Boolean(assignment.is_completed_locally) && !Boolean(assignment.is_graded) && !Boolean(assignment.is_submitted) && !Boolean(assignment.is_excused) && !Boolean(assignment.omit_from_final_grade);
+  // Grade-priority cards retain their grade-inclusion filter. General study
+  // eligibility is separate: omitted coursework can still be worth studying.
+  return assignmentStatus(assignment).eligibleForStudyRecommendation && !Boolean(assignment.omit_from_final_grade);
 }
 
 export function categoryPriorityWeight(

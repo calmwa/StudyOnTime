@@ -2,6 +2,10 @@ node_modules/
 .next/
 .next-local-demo/
 .next-local-browser/
+.next-local-browser-*/
+.next-local-*
+.agents/
+research/
 .local-test/
 .env*
 !.env.example

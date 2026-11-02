@@ -1,3 +1,4 @@
+import { dispatchStudyIndex } from "@/lib/inngest/client";
 import { requestBudgetResponse } from "@/lib/request-budget";
 import { storeDocument } from "@/lib/storage";
 import { NextResponse } from "next/server";
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
         await tx.documentChunk.deleteMany({ where: { documentId, userId } });
         if (chunks.length) await tx.documentChunk.createMany({ data: chunks.map((chunk, index) => ({ id: `${documentId}-${index}`, userId, documentId, courseId, chunkIndex: index, content: chunk.content, pageNumber: chunk.pageNumber, tokenCount: chunk.content.split(/\s+/).length })) });
       });
+      await dispatchStudyIndex(documentId).catch(() => console.warn("Study index delivery deferred to reconciliation"));
       return NextResponse.json({ success: true, document_id: documentId, file_name: file.name, format, chunks: chunks.length, extracted_characters: content.length });
     }
     const db = getDb();
@@ -56,6 +58,7 @@ export async function POST(request: Request) {
       chunks.forEach((chunk, index) => insert.run(`${documentId}-${index}`, userId, documentId, courseId, index, chunk.content, chunk.content.split(/\s+/).length, chunk.pageNumber));
     });
     tx();
+    await dispatchStudyIndex(documentId).catch(() => console.warn("Study index delivery deferred to reconciliation"));
     return NextResponse.json({ success: true, document_id: documentId, file_name: file.name, format, chunks: chunks.length, extracted_characters: content.length });
   } catch (error) {
     const authResponse = authErrorResponse(error);

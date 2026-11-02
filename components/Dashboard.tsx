@@ -25,6 +25,7 @@ import { PomodoroModal } from "@/components/PomodoroModal";
 import { StudySchedulerPanel } from "@/components/StudySchedulerPanel";
 import { studyBuddyEnabled } from "@/lib/study-buddy-release";
 import { StudyBuddyPanel } from "@/components/StudyBuddyPanel";
+import { StudyRecommendations } from "@/components/StudyRecommendations";
 import { LayoutGrid, Sparkles, BookOpen, Clock, AlertCircle } from "lucide-react";
 import { findUniversityByDomain } from "@/lib/universities";
 
@@ -297,6 +298,8 @@ export default function Dashboard() {
         />
 
         </section>
+
+        {studyBuddyEnabled() && <StudyRecommendations courses={courses} tasks={tasks} now={now} />}
 
         {/* 16-Week Semester Workload & Crunch Week Heatmap */}
         <section id="workload" className="dashboard-section" tabIndex={-1} aria-label="Semester workload"><CrunchWeekHeatmap courses={courses} onSelectAssignment={setSelectedAssignmentId} onToggleCompletion={async (id, completed) => {

@@ -1,32 +1,43 @@
+import { identifyStudyMessages } from "./study-message-identity";
+import type { StudySuggestion } from "./study-suggestions";
+import type { StudyPreparation } from "./study-preparation";
+import { academicAssignmentContext, type AcademicAssignmentContext } from "./academic-context";
+import { linkedAssignmentSources } from "./assignment-file-links";
 import { studyDocumentScope, STUDY_DOCUMENT_SQL } from "./study-document-access";
 import { createHash } from "node:crypto";
 import { getDb } from "./db";
 import { isMysqlConfigured, prisma } from "./prisma";
 import type { RetrievedChunk } from "./rag";
 
-export interface StudySource { id: string; name: string; hash: string; }
+export interface StudySource { id: string; name: string; hash: string; assignmentLink?: { page: number; excerpt: string }; }
 export interface StudyCitation { documentId: string; name: string; hash: string; page: number; }
-export interface StudyMessage { role: "user" | "assistant"; content: string; citations?: StudyCitation[]; usage?: { inputTokens: number; outputTokens: number }; provider?: string; model?: string; }
+export interface StudyMessage { id?: string; createdAt?: string; replyToId?: string; interaction?: { action: "question" | "explain" | "example"; sourceVersions: { id: string; hash: string }[] }; role: "user" | "assistant"; content: string; citations?: StudyCitation[]; usage?: { inputTokens: number; outputTokens: number }; provider?: string; model?: string; status?: "supported" | "insufficient" | "conflicting"; sourceIds?: string[]; saved?: boolean; unavailable?: boolean; topic?: string; retrieval?: { mode:string; inputTokens:number }; }
 export interface StudyState { revision: number; sourceIds: string[]; messages: StudyMessage[]; }
-export interface StudyContext { assignment: { id: string; name: string; description: string; courseId: string; courseName: string }; sources: StudySource[]; state: StudyState; }
+export interface StudyContext { assignment: AcademicAssignmentContext; sources: StudySource[]; state: StudyState; suggestions?: StudySuggestion[]; preparation?: StudyPreparation; }
 export type StudyChunk = RetrievedChunk & { page: number; hash: string };
 const emptyState = (): StudyState => ({ revision: 0, sourceIds: [], messages: [] });
 function conversationId(userId: string, assignmentId: string) { return createHash("sha256").update(JSON.stringify([userId, assignmentId])).digest("hex"); }
 
 export async function studyContext(userId: string, assignmentId: string): Promise<StudyContext | null> {
+  const assignment = await academicAssignmentContext(userId, assignmentId);
+  if (!assignment) return null;
+  const linked = (await linkedAssignmentSources(userId, assignmentId)).map(({ page, excerpt, ...source }) => ({ ...source, assignmentLink: { page, excerpt } }));
+  const withLinks = (sources: StudySource[]): StudySource[] => [...linked, ...sources.filter(source => !linked.some(link => link.id === source.id))].slice(0, 100);
   if (isMysqlConfigured()) {
-    const assignment = await prisma.assignment.findFirst({ where: { id: assignmentId, userId }, include: { course: { select: { code: true, name: true } } } });
-    if (!assignment) return null;
-    const documents = await prisma.document.findMany({ where: { ...await studyDocumentScope(userId, assignment.courseId), storedPath: { not: null }, chunks: { some: { pageNumber: { not: null } } } }, orderBy: { fileName: "asc" }, take: 100 });
     const saved = await prisma.studyConversation.findUnique({ where: { userId_assignmentId: { userId, assignmentId } } });
-    return { assignment: { id: assignment.id, name: assignment.name, description: assignment.description || "", courseId: assignment.courseId, courseName: `${assignment.course.code} — ${assignment.course.name}` }, sources: documents.map(d => ({ id: d.id, name: d.fileName, hash: d.fileHash })), state: saved ? { revision: saved.revision, sourceIds: JSON.parse(saved.sourcesJson), messages: JSON.parse(saved.messagesJson) } : emptyState() };
+    const savedIds: string[] = saved ? JSON.parse(saved.sourcesJson).slice(0, 10) : [];
+    const where = { ...await studyDocumentScope(userId, assignment.courseId), storedPath: { not: null }, chunks: { some: { pageNumber: { not: null } } } };
+    const documents = await prisma.document.findMany({ where, orderBy: { fileName: "asc" }, take: 100 });
+    const selected = savedIds.length ? await prisma.document.findMany({ where: { ...where, id: { in: savedIds } }, take: 10 }) : [];
+    const sources = [...selected, ...documents.filter(document => !selected.some(source => source.id === document.id))];
+    return { assignment, sources: withLinks(sources.map(d => ({ id: d.id, name: d.fileName, hash: d.fileHash }))), state: saved ? { revision: saved.revision, sourceIds: JSON.parse(saved.sourcesJson), messages: identifyStudyMessages(userId, assignmentId, JSON.parse(saved.messagesJson)) } : emptyState() };
   }
   const db = getDb();
-  const assignment = db.prepare("SELECT a.id,a.name,COALESCE(a.description,'') AS description,a.course_id AS courseId,c.code || ' — ' || c.name AS courseName FROM assignments a JOIN courses c ON c.id=a.course_id WHERE a.id=? AND a.user_id=?").get(assignmentId, userId) as StudyContext["assignment"] | undefined;
-  if (!assignment) return null;
   const sources = db.prepare(`SELECT id,file_name AS name,file_hash AS hash FROM documents d WHERE user_id=? AND course_id=? AND ${STUDY_DOCUMENT_SQL} AND stored_path IS NOT NULL AND EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id=d.id AND c.page_number IS NOT NULL) ORDER BY file_name LIMIT 100`).all(userId, assignment.courseId) as StudySource[];
   const saved = db.prepare("SELECT revision,sources_json,messages_json FROM study_conversations WHERE user_id=? AND assignment_id=?").get(userId, assignmentId) as { revision: number; sources_json: string; messages_json: string } | undefined;
-  return { assignment, sources, state: saved ? { revision: saved.revision, sourceIds: JSON.parse(saved.sources_json), messages: JSON.parse(saved.messages_json) } : emptyState() };
+  const savedIds: string[] = saved ? JSON.parse(saved.sources_json).slice(0, 10) : [];
+  const selected = savedIds.length ? db.prepare(`SELECT id,file_name AS name,file_hash AS hash FROM documents d WHERE user_id=? AND course_id=? AND ${STUDY_DOCUMENT_SQL} AND stored_path IS NOT NULL AND EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id=d.id AND c.page_number IS NOT NULL) AND id IN (${savedIds.map(() => "?").join(",")}) LIMIT 10`).all(userId, assignment.courseId, ...savedIds) as StudySource[] : [];
+  return { assignment, sources: withLinks([...selected, ...sources.filter(source => !selected.some(document => document.id === source.id))]), state: saved ? { revision: saved.revision, sourceIds: JSON.parse(saved.sources_json), messages: identifyStudyMessages(userId, assignmentId, JSON.parse(saved.messages_json)) } : emptyState() };
 }
 
 export async function studyChunks(userId: string, courseId: string, sourceIds: string[]): Promise<StudyChunk[]> {
@@ -51,4 +62,17 @@ export async function saveStudyState(userId: string, context: StudyContext, next
     db.prepare("INSERT OR IGNORE INTO study_conversations(id,user_id,course_id,assignment_id,messages_json,sources_json) VALUES (?,?,?,?, '[]','[]')").run(id, userId, context.assignment.courseId, context.assignment.id);
     return db.prepare("UPDATE study_conversations SET messages_json=?,sources_json=?,revision=revision+1 WHERE id=? AND user_id=? AND revision=?").run(JSON.stringify(next.messages), JSON.stringify(next.sourceIds), id, userId, context.state.revision).changes === 1;
   })();
+}
+
+/** Saved teaching must not expose material that is no longer accessible. Keep
+ * raw storage intact; only the response projection is redacted. */
+export function publicStudyContext(context: StudyContext): StudyContext {
+  return { ...context, state: { ...context.state, messages: publicStudyMessages(context.state.messages,context.sources) } };
+}
+
+export function publicStudyMessages(messages: StudyMessage[], sources: Pick<StudySource,"id" | "hash">[]): StudyMessage[] {
+  return messages.map(message => {
+    if (message.role !== "assistant" || !message.citations?.some(c => !sources.some(s => s.id === c.documentId && s.hash === c.hash))) return message;
+    return { id: message.id, createdAt: message.createdAt, role: "assistant", content: "This answer used a source that is no longer available. Select current material and ask again.", citations: [], saved: message.saved, unavailable: true };
+  });
 }

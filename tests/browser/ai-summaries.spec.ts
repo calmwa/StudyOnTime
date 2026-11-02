@@ -14,8 +14,8 @@ test("assignment and late policy briefs preserve source details on mobile", asyn
     await route.fulfill({ json: { brief: { summary: kind === "policy" ? "Late work requires approval; the penalty is not specified." : "Submit your implementation and a PDF report.", checklist: kind === "assignment" ? ["Implementation files", "PDF report"] : [], evidence: [{ source: 1, quote: "Submit your implementation and a PDF report." }] }, sources: [{ title: "Assignment instructions", url: null }] } });
   });
   await page.goto("/");
-  await page.getByTestId("semester-workload-heatmap").locator('button[aria-current="date"]').click();
-  await page.getByTestId("semester-workload-assignment-card").first().getByRole("button").click();
+  // Open an available assignment without assuming one is due on the current date.
+  await page.getByRole("button", { name: /^View assignment summary:/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Submission checklist")).toContainText("Implementation files");
   await expect(dialog.getByLabel("Late policy brief")).toContainText("Late work requires approval");

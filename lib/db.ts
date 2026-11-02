@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { KNOWLEDGE_MIRROR_SQLITE_SCHEMA } from "./knowledge-mirror-schema";
 import { mkdirSync } from "node:fs";
 import path from "path";
 
@@ -45,6 +46,25 @@ function initSchema(db: Database.Database) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  db.exec(`CREATE TABLE IF NOT EXISTS study_usage (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, feature TEXT NOT NULL,
+    provider TEXT NOT NULL, model TEXT, status TEXT NOT NULL DEFAULT 'pending',
+    input_tokens INTEGER, output_tokens INTEGER,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at DATETIME,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_study_usage_user_started ON study_usage(user_id,started_at);
+  CREATE INDEX IF NOT EXISTS idx_study_usage_status_started ON study_usage(status,started_at);`);
+
+  const usageColumns = db.prepare("PRAGMA table_info(study_usage)").all() as {name:string}[];
+  for (const [column,type] of [["cost_reservation_micros","INTEGER"],["estimated_cost_micros","INTEGER"],["cost_rates_json","TEXT"]]) {
+    if (!usageColumns.some(item=>item.name===column)) db.exec(`ALTER TABLE study_usage ADD COLUMN ${column} ${type}`);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS study_cost_budgets (
+    id TEXT PRIMARY KEY, user_id TEXT, day DATETIME NOT NULL, reserved_micros INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );`);
 
   // 2. User Settings (Encrypted tokens & JIT tracking)
   db.exec(`
@@ -311,10 +331,33 @@ function initSchema(db: Database.Database) {
   );
   CREATE INDEX IF NOT EXISTS idx_study_materials_user_course ON study_materials(user_id,course_id);`);
   const documentColumns = db.prepare("PRAGMA table_info(documents)").all() as { name: string }[];
+  if (!documentColumns.some(column => column.name === "vector_index")) db.exec("ALTER TABLE documents ADD COLUMN vector_index TEXT");
   if (!documentColumns.some(column => column.name === "study_available")) db.exec("ALTER TABLE documents ADD COLUMN study_available INTEGER NOT NULL DEFAULT 1");
   if (!documentColumns.some(column => column.name === "material_id")) db.exec("ALTER TABLE documents ADD COLUMN material_id TEXT REFERENCES study_materials(id) ON DELETE SET NULL");
 
   // Ensure default tenant user exists
+  db.exec(KNOWLEDGE_MIRROR_SQLITE_SCHEMA);
+  const conversationColumns = db.prepare("PRAGMA table_info(study_conversations)").all() as { name: string }[];
+  if (!conversationColumns.some(column => column.name === "knowledge_tracked_revision")) db.exec("ALTER TABLE study_conversations ADD COLUMN knowledge_tracked_revision INTEGER NOT NULL DEFAULT 0");
+  const eventColumns = db.prepare("PRAGMA table_info(knowledge_learning_events)").all() as { name: string }[];
+  for (const column of ["conversation_id TEXT REFERENCES study_conversations(id) ON DELETE CASCADE", "message_id TEXT", "origin_kind TEXT"]) {
+    if (!eventColumns.some(existing => existing.name === column.split(" ")[0])) db.exec(`ALTER TABLE knowledge_learning_events ADD COLUMN ${column}`);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS knowledge_learning_events_conversation_idx ON knowledge_learning_events(conversation_id)");
+  const knowledgeColumns = db.prepare("PRAGMA table_info(knowledge_extraction_runs)").all() as { name: string }[];
+  for (const column of ["automatic_revision INTEGER", "automatic_domain TEXT", "window_index INTEGER"]) {
+    if (!knowledgeColumns.some(existing => existing.name === column.split(" ")[0])) db.exec(`ALTER TABLE knowledge_extraction_runs ADD COLUMN ${column}`);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS assignment_file_links (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    assignment_id TEXT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    canvas_file_id INTEGER NOT NULL, domain TEXT NOT NULL, origin TEXT NOT NULL DEFAULT 'assignment_link',
+    upstream_reference TEXT NOT NULL, instructions_hash TEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(assignment_id,canvas_file_id)
+  ); CREATE INDEX IF NOT EXISTS idx_assignment_file_links_user_course ON assignment_file_links(user_id,course_id);`);
+
   db.prepare(`
     INSERT OR IGNORE INTO users (id, email, name, tier)
     VALUES (?, 'student@example.edu', 'Demo Student', 'pro')

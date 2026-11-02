@@ -1,6 +1,6 @@
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { studyBuddyUnavailable } from "@/lib/study-buddy-release";
-import { canvasImportContext } from "@/lib/study-imports";
+import { canvasImportContext, studyImportsEnabled } from "@/lib/study-imports";
 import { getStudyImport, listStudyMaterials, queueStudyImport } from "@/lib/study-import-store";
 import { dispatchStudyImport, inngestConfigured } from "@/lib/inngest/client";
 import { requestBudgetResponse } from "@/lib/request-budget";
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (!await ownedCourse(userId,courseId)) return json({error:"Course not found"},404);
     const canvas = await canvasImportContext(userId,courseId);
     const record = await getStudyImport(courseId);
-    return json({ configured:inngestConfigured(), connected:Boolean(canvas?.token), enabled:record?.enabled || false, status:record?.status || "disabled", lastSyncedAt:record?.syncedAt || null, error:record?.lastError || null, materials:await listStudyMaterials(userId,courseId) });
+    return json({ configured:studyImportsEnabled() && inngestConfigured(), connected:Boolean(canvas?.token), enabled:record?.enabled || false, status:record?.status || "disabled", lastSyncedAt:record?.syncedAt || null, error:record?.lastError || null, materials:await listStudyMaterials(userId,courseId) });
   } catch (error) { return authErrorResponse(error) || json({error:"Import status unavailable"},503); }
 }
 export async function POST(request: Request) {
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       if (old) await queueStudyImport(userId,body.courseId,old.domain,false);
       return json({success:true,status:"disabled"});
     }
-    if (!inngestConfigured()) return json({error:"Background imports are not configured yet. You can still upload PDFs."},503);
+    if (!studyImportsEnabled() || !inngestConfigured()) return json({error:"Background imports are not configured yet. You can still upload PDFs."},503);
     if (body.action === "sync" && !old?.enabled) return json({error:"Enable course imports first"},400);
     const canvas = await canvasImportContext(userId,body.courseId);
     if (!canvas?.token) return json({error:"Connect this course to Canvas first"},400);

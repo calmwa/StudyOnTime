@@ -3,8 +3,26 @@
 const { loadEnvConfig } = require("@next/env");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const { readFileSync, existsSync } = require("node:fs");
+const { parseEnv } = require("node:util");
 
-loadEnvConfig(process.cwd(), !process.argv.includes("--production"));
+if (process.argv.includes("--study-staging")) {
+  if (process.argv.includes("--production")) throw new Error("Select staging or production, not both.");
+  const staging = parseEnv(readFileSync(".env.study-staging.local", "utf8"));
+  if (staging.STUDY_STAGING !== "true" || !staging.DATABASE_URL) throw new Error("Staging marker/database missing.");
+  const target = new URL(staging.DATABASE_URL);
+  for (const file of [".env.production.local", ".env.local.production", ".env.local", ".env"]) {
+    if (!existsSync(file)) continue;
+    const other = parseEnv(readFileSync(file, "utf8")).DATABASE_URL;
+    if (!other) continue;
+    const known = new URL(other);
+    if (target.hostname.toLowerCase() === known.hostname.toLowerCase() && (target.port || "3306") === (known.port || "3306") && decodeURIComponent(target.pathname) === decodeURIComponent(known.pathname)) {
+      throw new Error("Staging database matches an existing environment; refusing migration.");
+    }
+  }
+  // No dotenv loading: an inherited production URL must never win over staging.
+  process.env.DATABASE_URL = staging.DATABASE_URL;
+} else loadEnvConfig(process.cwd(), !process.argv.includes("--production"));
 const action = process.argv.includes("--status") ? "status" : "deploy";
 const url = new URL(process.env.DATABASE_URL || "mysql://localhost");
 if (!process.env.DATABASE_URL || url.protocol !== "mysql:") throw new Error("Set DATABASE_URL to the intended MySQL database.");

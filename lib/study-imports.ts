@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { getDb } from "./db";
 import { isMysqlConfigured, prisma } from "./prisma";
 import { decryptToken } from "./crypto";
-import { fetchCanvasCourseFiles, normalizeCanvasDomain, type CanvasFile } from "./canvas";
+import { CanvasApiError, fetchCanvasCourseFiles, normalizeCanvasDomain, type CanvasFile } from "./canvas";
+import { downloadCanvasFile, CanvasFileDownloadError } from "./canvas-file-download";
 import { readBoundedResponse } from "./bounded-response";
 import { extractDocumentText } from "./document-extract";
 import { chunkExtractedDocument } from "./rag";
@@ -23,7 +24,7 @@ export async function canvasImportContext(userId: string, courseId: string) {
   return row?.canvasId ? { canvasId: row.canvasId, domain: normalizeCanvasDomain(row.domain), token: row.token ? decryptToken(row.token) : "" } : null;
 }
 async function activeContext(courseId: string, runId: string) {
-  if (!studyImportsEnabled()) return null;
+  if (!studyImportsEnabled()) throw new Error("Background imports are paused");
   const record = await getStudyImport(courseId);
   if (!record?.enabled || record.runId !== runId || !["queued", "running"].includes(record.status)) return null;
   const canvas = await canvasImportContext(record.userId, courseId);
@@ -36,6 +37,9 @@ export function materialFingerprint(file: CanvasFile, domain: string) {
 function blocked(file: CanvasFile & { locked_for_user?: boolean; hidden_for_user?: boolean; hidden?: boolean }) {
   return Boolean(file.locked || file.locked_for_user || file.hidden || file.hidden_for_user || (file.unlock_at && Date.parse(file.unlock_at) > Date.now()));
 }
+function validFile(file: CanvasFile) {
+  return file && Number.isSafeInteger(file.id) && file.id > 0 && typeof file.display_name === "string" && typeof file.updated_at === "string" && Boolean(file.updated_at) && typeof file.url === "string" && Number.isFinite(file.size);
+}
 function unsupported(file: CanvasFile) {
   if (!file.display_name.toLowerCase().endsWith(".pdf")) return "This preview imports text PDFs only. PowerPoint and other formats are not processed yet.";
   if (!Number.isFinite(file.size) || file.size < 0 || file.size > MAX_BYTES) return "This preview supports PDFs up to 4 MB.";
@@ -46,8 +50,21 @@ function unsupported(file: CanvasFile) {
 export async function discoverStudyMaterials(courseId: string, runId: string) {
   const context = await activeContext(courseId, runId); if (!context) return [];
   const { record, canvas } = context;
-  const files = await fetchCanvasCourseFiles(canvas.canvasId, canvas.token, canvas.domain);
-  if (files.length > 100 || files.some(f => !Number.isSafeInteger(f.id) || f.id < 1 || !f.updated_at || typeof f.url !== "string") || new Set(files.map(f => f.id)).size !== files.length) throw new Error("Course file listing exceeds preview limits or is incomplete");
+  let files: CanvasFile[];
+  try { files = await fetchCanvasCourseFiles(canvas.canvasId, canvas.token, canvas.domain, true); }
+  catch (error) {
+    if (error instanceof CanvasApiError && [401,403,404].includes(error.status)) {
+      await withStudyRun(courseId,runId,async tx => {
+        await tx.studyMaterial.updateMany({ where: { courseId }, data: { status: "removed", message: "Canvas no longer permits access to course files." } });
+        await tx.document.updateMany({ where: { courseId, materialId: { not: null } }, data: { studyAvailable: false } });
+      },db => {
+        db.prepare("UPDATE study_materials SET status='removed',message='Canvas no longer permits access to course files.' WHERE course_id=?").run(courseId);
+        db.prepare("UPDATE documents SET study_available=0 WHERE course_id=? AND material_id IS NOT NULL").run(courseId);
+      });
+    }
+    throw new Error("Unable to discover Canvas course files");
+  }
+  if (files.length > 100 || files.some(f => !validFile(f)) || new Set(files.map(f => f.id)).size !== files.length) throw new Error("Course file listing exceeds preview limits or is incomplete");
   const previous = await listStudyMaterials(record.userId, courseId);
   const materials = files.map(file => {
     const old = previous.find(m => m.canvasFileId === file.id);
@@ -61,15 +78,30 @@ export async function discoverStudyMaterials(courseId: string, runId: string) {
   const removed = previous.filter(m => !kept.has(m.id));
   const result = await withStudyRun(courseId, runId, async tx => {
     await tx.studyImport.update({ where: { courseId }, data: { status: "running", lastError: null } });
-    for (const material of materials) {
-      await tx.studyMaterial.upsert({ where: { id: material.id }, create: material, update: material });
-      await tx.document.updateMany({ where: { materialId: material.id }, data: { studyAvailable: false } });
-      if (material.status === "ready" && material.documentId) await tx.document.updateMany({ where: { id: material.documentId, userId: record.userId, materialId: material.id }, data: { studyAvailable: true } });
+    // Discovery is bounded to 100 files. Publish the manifest in a few statements
+    // rather than hundreds of round trips inside the run-fenced transaction.
+    if (materials.length) {
+      const columns = ["id", "user_id", "course_id", "canvas_file_id", "fingerprint", "name", "status", "message", "document_id", "page_count", "text_pages"];
+      await tx.$executeRawUnsafe(
+        `INSERT INTO study_materials (${columns.join(",")}) VALUES ${materials.map(() => "(?,?,?,?,?,?,?,?,?,?,?)").join(",")}
+         ON DUPLICATE KEY UPDATE ${columns.slice(1).map(column => `${column}=VALUES(${column})`).join(",")}`,
+        ...materials.flatMap(m => [m.id, m.userId, m.courseId, m.canvasFileId, m.fingerprint, m.name, m.status, m.message, m.documentId, m.pageCount, m.textPages]),
+      );
     }
-    for (const material of removed) {
-      await tx.studyMaterial.update({ where: { id: material.id }, data: { status: "removed", message: "No longer listed among accessible course files." } });
-      await tx.document.updateMany({ where: { materialId: material.id }, data: { studyAvailable: false } });
-    }
+    if (removed.length) await tx.studyMaterial.updateMany({
+      where: { userId: record.userId, courseId, id: { in: removed.map(m => m.id) } },
+      data: { status: "removed", message: "No longer listed among accessible course files." },
+    });
+    await tx.document.updateMany({
+      where: { userId: record.userId, courseId, materialId: { not: null } },
+      data: { studyAvailable: false },
+    });
+    await tx.$executeRawUnsafe(
+      `UPDATE documents d JOIN study_materials m ON m.id=d.material_id AND m.document_id=d.id
+       SET d.study_available=1
+       WHERE d.user_id=? AND d.course_id=? AND m.user_id=? AND m.course_id=? AND m.status='ready'`,
+      record.userId, courseId, record.userId, courseId,
+    );
     return materials.filter(m => m.status === "queued").map(m => m.id);
   }, db => {
     db.prepare("UPDATE study_imports SET status='running',last_error=NULL WHERE course_id=?").run(courseId);
@@ -105,14 +137,18 @@ export async function prepareStudyMaterial(courseId: string, runId: string, id: 
     const metadata = await fetch(`${canvas.domain}/api/v1/files/${material.canvasFileId}`, { headers: { Authorization: `Bearer ${canvas.token}` }, redirect: "error", signal: AbortSignal.timeout(20_000) });
     if ([401,403,404].includes(metadata.status)) { await metadata.body?.cancel(); await markMaterial(courseId,runId,id,"removed","Canvas no longer permits access to this file."); return; }
     if (!metadata.ok) throw new Error("Canvas metadata unavailable");
-    const file = await metadata.json() as CanvasFile;
+    const file = JSON.parse((await readBoundedResponse(metadata,256 * 1024)).toString("utf8")) as CanvasFile;
+    if (!validFile(file)) throw new Error("Invalid Canvas file metadata");
     if (file.id !== material.canvasFileId || blocked(file)) { await markMaterial(courseId,runId,id,"removed","Canvas no longer permits access to this file."); return; }
     if (materialFingerprint(file,canvas.domain) !== material.fingerprint) throw new Error("Source changed during import; retry discovery");
     const url = new URL(file.url);
     if (url.origin !== canvas.domain || url.username || url.password) { await markMaterial(courseId,runId,id,"unsupported","This file uses an external download host that this preview does not support."); return; }
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${canvas.token}` }, redirect: "error", signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) throw new Error("Canvas download unavailable");
-    const bytes = await readBoundedResponse(response,MAX_BYTES);
+    let bytes: Buffer;
+    try { bytes = await downloadCanvasFile(url.toString(),canvas.token,canvas.domain,MAX_BYTES); }
+    catch(error) {
+      if(error instanceof CanvasFileDownloadError && [401,403,404].includes(error.status)) { await markMaterial(courseId,runId,id,"removed","Canvas no longer permits access to this file.");return; }
+      throw error;
+    }
     const extracted = await extractDocumentText(bytes,material.name,"application/pdf");
     const chunks = chunkExtractedDocument(extracted);
     if (extracted.text.trim().length < 20 || !chunks.length) { await markMaterial(courseId,runId,id,"unsupported","No readable text found. Scanned slides need OCR, which is not available in this preview."); return; }
@@ -125,21 +161,25 @@ export async function prepareStudyMaterial(courseId: string, runId: string, id: 
     if (!await activeContext(courseId,runId)) { await deleteStoredDocument(record.userId,stagedPath); stagedPath = null; return; }
     const storedPath = stagedPath;
     const promoted = await withStudyRun(courseId,runId,async tx => {
+      const previous = await tx.document.findUnique({ where: { id: documentId }, select: { storedPath: true } });
       await tx.document.updateMany({ where: { materialId: id }, data: { studyAvailable: false } });
       await tx.document.upsert({ where: { id: documentId }, create: { id: documentId,userId:record.userId,courseId,fileName:material.name,fileHash:hash,storedPath,contentType:"application/pdf",sizeBytes:bytes.length,materialId:id,studyAvailable:true }, update: { storedPath,studyAvailable:true } });
       await tx.documentChunk.deleteMany({ where: { documentId } });
       await tx.documentChunk.createMany({ data: chunks.map((chunk,index) => ({ id:`${documentId}-${index}`,userId:record.userId,courseId,documentId,chunkIndex:index,content:chunk.content,pageNumber:chunk.pageNumber,tokenCount:chunk.content.split(/\s+/).length })) });
-      await tx.studyMaterial.update({ where: { id }, data: { status:"ready",documentId,pageCount,textPages,message } }); return true;
+      await tx.studyMaterial.update({ where: { id }, data: { status:"ready",documentId,pageCount,textPages,message } }); return { previousPath: previous?.storedPath };
     },db => {
+      const previous = db.prepare("SELECT stored_path FROM documents WHERE id=?").get(documentId) as { stored_path: string | null } | undefined;
       db.prepare("UPDATE documents SET study_available=0 WHERE material_id=?").run(id);
       db.prepare("INSERT INTO documents(id,user_id,course_id,file_name,file_hash,stored_path,content_type,size_bytes,material_id,study_available) VALUES (?,?,?,?,?,?,'application/pdf',?,?,1) ON CONFLICT(id) DO UPDATE SET stored_path=excluded.stored_path,study_available=1").run(documentId,record.userId,courseId,material.name,hash,storedPath,bytes.length,id);
       db.prepare("DELETE FROM document_chunks WHERE document_id=?").run(documentId);
       const insert = db.prepare("INSERT INTO document_chunks(id,user_id,course_id,document_id,chunk_index,content,page_number,token_count) VALUES (?,?,?,?,?,?,?,?)");
       chunks.forEach((chunk,index) => insert.run(`${documentId}-${index}`,record.userId,courseId,documentId,index,chunk.content,chunk.pageNumber,chunk.content.split(/\s+/).length));
-      db.prepare("UPDATE study_materials SET status='ready',document_id=?,page_count=?,text_pages=?,message=? WHERE id=?").run(documentId,pageCount,textPages,message,id); return true;
+      db.prepare("UPDATE study_materials SET status='ready',document_id=?,page_count=?,text_pages=?,message=? WHERE id=?").run(documentId,pageCount,textPages,message,id); return { previousPath: previous?.stored_path };
     });
     if (!promoted) await deleteStoredDocument(record.userId,stagedPath);
     stagedPath = null;
+    // A cleanup failure must never roll back or delete the newly promoted original.
+    if (promoted?.previousPath && promoted.previousPath !== storedPath) await deleteStoredDocument(record.userId,promoted.previousPath).catch(() => console.warn("Study import superseded-object cleanup failed"));
   } catch {
     if (stagedPath) await deleteStoredDocument(context.record.userId,stagedPath).catch(() => undefined);
     await markMaterial(courseId,runId,id,"failed","File processing failed. The background job will retry; you can retry the import if it stops.");

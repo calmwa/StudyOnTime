@@ -1,11 +1,12 @@
 import { Prisma } from "@prisma/client";
 import type { CanvasAssignmentGroup } from "./canvas";
 import { canvasAssignmentStatus } from "./canvas-grades";
+import { replaceAssignmentFileLinksMysql } from "./assignment-file-links";
 
 type Stage = (operation: string, resourceId: number, fields: Record<string, number | string | boolean | null>) => void;
 
 /** Batched, parameterized MySQL upserts inside the caller's course transaction. */
-export async function saveCanvasGradebook(tx: Prisma.TransactionClient, userId: string, courseId: string, groups: CanvasAssignmentGroup[], stage: Stage) {
+export async function saveCanvasGradebook(tx: Prisma.TransactionClient, userId: string, courseId: string, groups: CanvasAssignmentGroup[], stage: Stage, linkContext: { domain: string; courseCanvasId: number }) {
   const groupIds = groups.map(group => `cat-canvas-${group.id}-${userId}`);
   const assignments = groups.flatMap(group => (group.assignments || []).map(assignment => ({ ...assignment, categoryId: `cat-canvas-${group.id}-${userId}` })));
   stage("assignment.snapshot_read", assignments[0]?.id || 0, { assignments: assignments.length, groups: groups.length });
@@ -35,11 +36,14 @@ export async function saveCanvasGradebook(tx: Prisma.TransactionClient, userId: 
       const score = hasScore ? assignment.submission?.score ?? null : old?.scoreReceived ?? null;
       const name = assignment.name.toLowerCase();
       const type = /exam|midterm|final/.test(name) ? "exam" : name.includes("quiz") ? "quiz" : name.includes("project") ? "project" : /reading|critique/.test(name) ? "reading" : "assignment";
-      return Prisma.sql`(${old?.id || `asg-canvas-${assignment.id}-${userId}`},${userId},${courseId},${assignment.categoryId},${assignment.id},${assignment.name},${assignment.description || ""},${assignment.due_at ? new Date(assignment.due_at) : null},${assignment.points_possible ?? 0},${Number(assignment.points_possible != null)},${score},${Number(status.isSubmitted ?? old?.isSubmitted ?? false)},${Number(hasScore ? score !== null : old?.isGraded ?? false)},${Number(status.isExcused ?? old?.isExcused ?? false)},${Number(status.omitFromFinalGrade ?? old?.omitFromFinalGrade ?? false)},${type})`;
+      const description = "description" in assignment ? assignment.description || "" : old?.description || "";
+      return Prisma.sql`(${old?.id || `asg-canvas-${assignment.id}-${userId}`},${userId},${courseId},${assignment.categoryId},${assignment.id},${assignment.name},${description},${assignment.due_at ? new Date(assignment.due_at) : null},${assignment.points_possible ?? 0},${Number(assignment.points_possible != null)},${score},${Number(status.isSubmitted ?? old?.isSubmitted ?? false)},${Number(hasScore ? score !== null : old?.isGraded ?? false)},${Number(status.isExcused ?? old?.isExcused ?? false)},${Number(status.omitFromFinalGrade ?? old?.omitFromFinalGrade ?? false)},${type})`;
     });
     await tx.$executeRaw(Prisma.sql`INSERT INTO assignments
       (id,user_id,course_id,category_id,canvas_id,name,description,due_at,points_possible,points_possible_known,score_received,is_submitted,is_graded,is_excused,omit_from_final_grade,assignment_type)
       VALUES ${Prisma.join(rows)}
       ON DUPLICATE KEY UPDATE category_id=VALUES(category_id),name=VALUES(name),description=VALUES(description),due_at=VALUES(due_at),points_possible=VALUES(points_possible),points_possible_known=VALUES(points_possible_known),score_received=VALUES(score_received),is_submitted=VALUES(is_submitted),is_graded=VALUES(is_graded),is_excused=VALUES(is_excused),omit_from_final_grade=VALUES(omit_from_final_grade),assignment_type=VALUES(assignment_type)`);
   }
+  await replaceAssignmentFileLinksMysql(tx, { userId, courseId, ...linkContext,
+    assignments: assignments.filter(a => "description" in a).map(a => ({ id: byCanvasId.get(a.id)?.id || `asg-canvas-${a.id}-${userId}`, description: a.description || "" })) });
 }

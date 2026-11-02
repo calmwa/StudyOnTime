@@ -4,6 +4,7 @@ import { isMysqlConfigured, prisma } from "./prisma";
 // Shared across all server instances and all AI endpoints for the same account.
 // These are request-attempt budgets, not monetary billing or token accounting.
 export const REQUEST_BUDGETS = {
+  knowledge: { minute: 10, day: 100 },
   ai: { minute: 6, day: 60 },
   canvas: { minute: 3, day: 60 },
   documents: { minute: 10, day: 100 },

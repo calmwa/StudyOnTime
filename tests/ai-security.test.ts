@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateAIResponse } from "../lib/ai.ts";
+import { AIResponseError, generateAIResponse } from "../lib/ai.ts";
 
 test("AI uses only the configured provider, limits aggregate input, and keeps the key out of URLs", async (t) => {
   const oldProvider = process.env.AI_PROVIDER, oldKey = process.env.GEMINI_API_KEY;
@@ -54,14 +54,20 @@ test("OpenAI fails closed on missing keys, provider errors, incomplete responses
   t.mock.method(globalThis, "fetch", async () => {
     calls++;
     if (mode === "error") return Response.json({ error: { message: "SENSITIVE_PROVIDER_DETAILS" } }, { status: 429 });
-    if (mode === "incomplete") return Response.json({ status: "incomplete", output: [{ type: "message", content: [{ type: "output_text", text: "Partial JSON" }] }] });
+    if (mode === "incomplete") return Response.json({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, usage: { input_tokens: 20, output_tokens: 1800 }, output: [{ type: "message", content: [{ type: "output_text", text: "Partial JSON" }] }] });
     return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "Cannot help" }] }] });
   });
   try {
     await assert.rejects(generateAIResponse(messages), /OPENAI_API_KEY is not configured/); assert.equal(calls, 0);
     process.env.OPENAI_API_KEY = "fixture-key";
     await assert.rejects(generateAIResponse(messages), error => error instanceof Error && /429/.test(error.message) && !error.message.includes("SENSITIVE"));
-    mode = "incomplete"; await assert.rejects(generateAIResponse(messages), /did not complete/);
+    mode = "incomplete"; await assert.rejects(generateAIResponse(messages), error => {
+      assert.ok(error instanceof AIResponseError);
+      assert.equal(error.reason, "output_limit");
+      assert.deepEqual(error.usage, { inputTokens: 20, outputTokens: 1800 });
+      assert.doesNotMatch(error.message, /Partial JSON/);
+      return true;
+    });
     mode = "refusal"; await assert.rejects(generateAIResponse(messages), /no response text/);
     assert.equal(calls, 3);
   } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
@@ -81,6 +87,10 @@ test("Study Buddy can lower GPT-5 reasoning without changing other feature or mo
     await generateAIResponse(messages);
     process.env.OPENAI_MODEL = "gpt-4.1-mini";
     await generateAIResponse(messages, undefined, { maxOutputTokens: 1600, reasoningEffort: "low" });
+    process.env.OPENAI_MODEL = "gpt-5-nano";
+    await generateAIResponse(messages, undefined, { maxOutputTokens: 1800, reasoningEffort: "minimal" });
+    assert.deepEqual(bodies[3].reasoning, { effort: "minimal" });
+    assert.equal(bodies[3].max_output_tokens, 1800);
     assert.deepEqual(bodies[0].reasoning, { effort: "low" });
     assert.equal(bodies[0].max_output_tokens, 1600);
     assert.equal(bodies[1].reasoning, undefined); assert.equal(bodies[1].max_output_tokens, 4096);
@@ -89,4 +99,19 @@ test("Study Buddy can lower GPT-5 reasoning without changing other feature or mo
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
     Object.assign(process.env, previous);
   }
+});
+
+
+test("OpenAI long-running extraction timeouts are explicit, bounded, and do not alter defaults", async t => {
+  const previous = { ...process.env };
+  Object.assign(process.env, { AI_PROVIDER: "openai", OPENAI_API_KEY: "fixture", OPENAI_MODEL: "gpt-5-nano" });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "{}" }] }] }); });
+  try {
+    await assert.rejects(generateAIResponse([{ role: "user", content: "extract" }], undefined, { timeoutMs: 90001 }), /timeout/);
+    assert.equal(calls, 0);
+    await generateAIResponse([{ role: "user", content: "extract" }], undefined, { timeoutMs: 90000, maxOutputTokens: 4096, reasoningEffort: "low" });
+    await generateAIResponse([{ role: "user", content: "ordinary" }]);
+    assert.equal(calls, 2);
+  } finally { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); }
 });

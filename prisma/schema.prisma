@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  kmPracticeUserRubrics KnowledgePracticeRubric[]
+  kmPracticeUserAttempts KnowledgePracticeAttempt[]
   id             String         @id @default(cuid())
   email          String         @unique
   name           String?
@@ -29,13 +31,24 @@ model User {
   notifications Notification[]
   aiSummaries AiSummary[]
 
+  studyCostBudgets StudyCostBudget[]
+  studyUsage StudyUsage[]
   studyConversations StudyConversation[]
 
   studyImports StudyImport[]
   studyMaterials StudyMaterial[]
+  assignmentFileLinks AssignmentFileLink[]
 
   @@map("users")
 
+  kmFeedbackUser KnowledgeRelationFeedback[]
+  kmConceptUser KnowledgeConcept[]
+  kmAliasUser KnowledgeAlias[]
+  kmRelationUser KnowledgeRelation[]
+  kmExtractionRunUser KnowledgeExtractionRun[]
+  kmEvidenceUser KnowledgeEvidence[]
+  kmLearningEventUser KnowledgeLearningEvent[]
+  knowledgeAutomation KnowledgeAutomation[]
 }
 
 model UserSettings {
@@ -54,6 +67,8 @@ model UserSettings {
 }
 
 model Course {
+  kmPracticeCourseRubrics KnowledgePracticeRubric[]
+  kmPracticeCourseAttempts KnowledgePracticeAttempt[]
   id          String   @id
   userId      String   @map("user_id")
   canvasId    Int?     @map("canvas_id")
@@ -82,11 +97,20 @@ model Course {
 
   studyImport StudyImport?
   studyMaterials StudyMaterial[]
+  assignmentFileLinks AssignmentFileLink[]
 
   @@unique([userId, canvasId])
   @@index([userId])
   @@map("courses")
 
+  kmFeedbackCourse KnowledgeRelationFeedback[]
+  kmConceptCourse KnowledgeConcept[]
+  kmAliasCourse KnowledgeAlias[]
+  kmRelationCourse KnowledgeRelation[]
+  kmExtractionRunCourse KnowledgeExtractionRun[]
+  kmEvidenceCourse KnowledgeEvidence[]
+  kmLearningEventCourse KnowledgeLearningEvent[]
+  knowledgeAutomation KnowledgeAutomation[]
 }
 
 model AssignmentCategory {
@@ -105,6 +129,8 @@ model AssignmentCategory {
 }
 
 model Assignment {
+  kmPracticeAssignmentRubrics KnowledgePracticeRubric[]
+  kmPracticeAssignmentAttempts KnowledgePracticeAttempt[]
   id              String              @id
   userId          String              @map("user_id")
   courseId        String              @map("course_id")
@@ -130,6 +156,8 @@ model Assignment {
   tasks           StudyTask[]
 
   studyConversations StudyConversation[]
+
+  fileLinks AssignmentFileLink[]
 
   @@unique([userId, canvasId])
   @@index([userId, courseId, dueAt])
@@ -201,6 +229,7 @@ model Document {
   @@unique([userId, canvasFileId])
   @@index([fileHash])
   @@map("documents")
+  kmExtractionRunDocument KnowledgeExtractionRun[]
 }
 
 model DocumentChunk {
@@ -220,6 +249,7 @@ model DocumentChunk {
   @@unique([documentId, chunkIndex])
   @@index([userId, courseId])
   @@map("document_chunks")
+  kmEvidenceChunk KnowledgeEvidence[]
 }
 
 model Subscription {
@@ -338,6 +368,8 @@ model AiSummary {
 }
 
 model StudyConversation {
+  knowledgeTrackedRevision Int @default(0) @map("knowledge_tracked_revision")
+  knowledgeEvents KnowledgeLearningEvent[]
   id String @id
   userId String @map("user_id")
   courseId String @map("course_id")
@@ -387,4 +419,253 @@ model StudyMaterial {
   @@unique([courseId, canvasFileId])
   @@index([userId, courseId])
   @@map("study_materials")
+}
+
+model AssignmentFileLink {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  assignmentId String @map("assignment_id")
+  canvasFileId Int @map("canvas_file_id")
+  domain String @db.VarChar(255)
+  origin String @default("assignment_link") @db.VarChar(32)
+  upstreamReference String @map("upstream_reference") @db.VarChar(255)
+  instructionsHash String @map("instructions_hash") @db.VarChar(64)
+  updatedAt DateTime @default(now()) @map("updated_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, canvasFileId])
+  @@index([userId, courseId])
+  @@map("assignment_file_links")
+}
+
+model StudyCostBudget {
+  id String @id @db.VarChar(191)
+  userId String? @map("user_id") @db.VarChar(191)
+  day DateTime
+  reservedMicros Int @default(0) @map("reserved_micros")
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("study_cost_budgets")
+}
+
+model StudyUsage {
+  id String @id @default(uuid()) @db.VarChar(191)
+  userId String @map("user_id") @db.VarChar(191)
+  costReservationMicros Int? @map("cost_reservation_micros")
+  estimatedCostMicros Int? @map("estimated_cost_micros")
+  costRatesJson String? @map("cost_rates_json") @db.Text
+  feature String @db.VarChar(32)
+  provider String @db.VarChar(32)
+  model String? @db.VarChar(191)
+  status String @default("pending") @db.VarChar(32)
+  inputTokens Int? @map("input_tokens")
+  outputTokens Int? @map("output_tokens")
+  startedAt DateTime @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([status, startedAt])
+  @@map("study_usage")
+}
+
+model KnowledgeConcept {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  normalizedKey String @db.VarChar(64) @map("normalized_key")
+  name String @db.VarChar(160)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@unique([userId, courseId, normalizedKey], map: "knowledge_concepts_identity_key")
+  @@index([userId, courseId], map: "knowledge_concepts_owner_course_idx")
+  @@map("knowledge_concepts")
+  kmAliasConcept KnowledgeAlias[]
+  kmRelationFrom KnowledgeRelation[] @relation("KnowledgeRelationFrom")
+  kmRelationTo KnowledgeRelation[] @relation("KnowledgeRelationTo")
+  kmEvidenceConcept KnowledgeEvidence[]
+  kmLearningEventConcept KnowledgeLearningEvent[]
+}
+
+model KnowledgeAlias {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  aliasKey String @db.VarChar(64) @map("alias_key")
+  name String @db.VarChar(160)
+  conceptId String @map("concept_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  concept KnowledgeConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  @@unique([userId, courseId, aliasKey], map: "knowledge_aliases_identity_key")
+  @@index([userId, courseId], map: "knowledge_aliases_owner_course_idx")
+  @@map("knowledge_aliases")
+}
+
+model KnowledgeRelation {
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  fromId String @map("from_id")
+  toId String @map("to_id")
+  type String @db.VarChar(32)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  from KnowledgeConcept @relation("KnowledgeRelationFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to KnowledgeConcept @relation("KnowledgeRelationTo", fields: [toId], references: [id], onDelete: Cascade)
+  @@index([userId, courseId], map: "knowledge_relations_owner_course_idx")
+  @@map("knowledge_relations")
+  kmFeedbackRelation KnowledgeRelationFeedback[]
+  kmEvidenceRelation KnowledgeEvidence[]
+}
+
+model KnowledgeExtractionRun {
+  windowIndex Int? @map("window_index")
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  documentId String @map("document_id")
+  pipeline String @db.VarChar(32)
+  sourceHash String @map("source_hash")
+  inputHash String @db.VarChar(64) @map("input_hash")
+  provider String @db.VarChar(32)
+  model String
+  status String @db.VarChar(32)
+  automaticRevision Int? @map("automatic_revision")
+  automaticDomain String? @db.VarChar(255) @map("automatic_domain")
+  attempts Int @default(0)
+  resultCount Int? @map("result_count")
+  leaseToken String? @db.VarChar(64) @map("lease_token")
+  leaseUntil DateTime? @map("lease_until")
+  errorCode String? @db.VarChar(64) @map("error_code")
+  createdAt DateTime @default(now()) @map("created_at")
+  finishedAt DateTime? @map("finished_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  @@index([userId, courseId], map: "knowledge_extraction_runs_owner_course_idx")
+  @@index([status, leaseUntil], map: "knowledge_extraction_runs_pending_idx")
+  @@map("knowledge_extraction_runs")
+  kmEvidenceRun KnowledgeEvidence[]
+  kmLearningEventRun KnowledgeLearningEvent[]
+}
+
+model KnowledgeEvidence {
+  kmPracticeEvidence KnowledgePracticeRubric[]
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  runId String @map("run_id")
+  conceptId String? @map("concept_id")
+  relationId String? @map("relation_id")
+  chunkId String @map("chunk_id")
+  page Int
+  quote String @db.VarChar(400)
+  confidence String @db.VarChar(32)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  run KnowledgeExtractionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  concept KnowledgeConcept? @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  relation KnowledgeRelation? @relation(fields: [relationId], references: [id], onDelete: Cascade)
+  chunk DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  @@index([userId, courseId], map: "knowledge_evidence_owner_course_idx")
+  @@map("knowledge_evidence")
+  kmFeedbackEvidence KnowledgeRelationFeedback[]
+  kmLearningEventEvidence KnowledgeLearningEvent[]
+}
+
+model KnowledgeLearningEvent {
+  conversationId String? @map("conversation_id")
+  messageId String? @db.VarChar(191) @map("message_id")
+  originKind String? @db.VarChar(32) @map("origin_kind")
+  conversation StudyConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  @@index([conversationId], map: "knowledge_learning_events_conversation_idx")
+  id String @id
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  runId String @map("run_id")
+  conceptId String @map("concept_id")
+  evidenceId String @map("evidence_id")
+  kind String @db.VarChar(32)
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  verified Boolean @default(false)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  run KnowledgeExtractionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  concept KnowledgeConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  evidence KnowledgeEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  @@index([userId, courseId], map: "knowledge_learning_events_owner_course_idx")
+  @@map("knowledge_learning_events")
+}
+
+model KnowledgeAutomation {
+  courseId String @id @map("course_id")
+  userId String @map("user_id")
+  domain String @db.VarChar(255)
+  enabled Boolean @default(false)
+  revision Int @default(1)
+  scan_cursor String @default("") @db.VarChar(191)
+  scannedAt DateTime @default(now()) @map("scanned_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@index([enabled, scannedAt])
+  @@map("knowledge_automation")
+}
+
+model KnowledgeRelationFeedback {
+ id String @id @db.VarChar(191)
+ userId String @map("user_id") @db.VarChar(191)
+ courseId String @map("course_id") @db.VarChar(191)
+ relationId String @map("relation_id") @db.VarChar(191)
+ evidenceId String @map("evidence_id") @db.VarChar(191)
+ kind String @db.VarChar(32)
+ occurredAt DateTime @default(now()) @map("occurred_at")
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+ relation KnowledgeRelation @relation(fields: [relationId], references: [id], onDelete: Cascade)
+ evidence KnowledgeEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+ @@index([userId,courseId], map: "knowledge_relation_feedback_owner_course_idx")
+ @@index([relationId,occurredAt], map: "knowledge_relation_feedback_relation_time_idx")
+ @@map("knowledge_relation_feedback")
+}
+
+model KnowledgePracticeRubric {
+  id String @id @db.VarChar(191)
+  userId String @map("user_id") @db.VarChar(191)
+  courseId String @map("course_id") @db.VarChar(191)
+  assignmentId String @map("assignment_id") @db.VarChar(191)
+  evidenceId String @map("evidence_id") @db.VarChar(191)
+  itemId String @map("item_id") @db.VarChar(191)
+  itemVersion String @map("item_version") @db.VarChar(191)
+  rubricVersion String @map("rubric_version") @db.VarChar(191)
+  reviewState String @map("review_state") @db.VarChar(191)
+  definition String @db.LongText
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  evidence KnowledgeEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  attempts KnowledgePracticeAttempt[]
+  @@index([userId,assignmentId], map: "knowledge_practice_rubrics_owner_assignment_idx")
+  @@map("knowledge_practice_rubrics")
+}
+
+model KnowledgePracticeAttempt {
+  id String @id @db.VarChar(191)
+  userId String @map("user_id") @db.VarChar(191)
+  courseId String @map("course_id") @db.VarChar(191)
+  assignmentId String @map("assignment_id") @db.VarChar(191)
+  rubricId String @map("rubric_id") @db.VarChar(191)
+  inputFingerprint String @map("input_fingerprint") @db.VarChar(191)
+  response String @db.LongText
+  result String @db.LongText
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  rubric KnowledgePracticeRubric @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  @@index([userId,assignmentId], map: "knowledge_practice_attempts_owner_assignment_idx")
+  @@map("knowledge_practice_attempts")
 }

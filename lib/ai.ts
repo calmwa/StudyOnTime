@@ -1,7 +1,7 @@
 export type AIMessage = { role: "system" | "user" | "assistant"; content: string };
 export type AIProvider = "openai" | "gemini" | "ollama";
 
-export interface AIOptions { maxOutputTokens?: number; reasoningEffort?: "low"; }
+export interface AIOptions { maxOutputTokens?: number; timeoutMs?: number; reasoningEffort?: "minimal" | "low"; jsonSchema?: { name: string; schema: Record<string, unknown> }; }
 export interface AIResult {
   provider: AIProvider;
   text: string;
@@ -10,6 +10,19 @@ export interface AIResult {
 }
 
 export class AIConfigurationError extends Error {}
+
+/** Only validated counters cross the error boundary; never partial model text. */
+export class AIResponseError extends Error {
+  readonly model: string;
+  readonly reason?: "output_limit" | "incomplete" | "failed" | "empty";
+  readonly usage?: { inputTokens?: number; outputTokens?: number };
+  constructor(message: string, model: string, usage?: { inputTokens?: number; outputTokens?: number }, reason?: AIResponseError["reason"]) {
+    super(message); this.name = "AIResponseError"; this.model = model; this.usage = usage; this.reason = reason;
+  }
+}
+export function reportedAITokens(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : undefined;
+}
 
 export class AIProviderError extends Error {
   readonly status: number;
@@ -34,6 +47,12 @@ export function configuredAIProvider(): AIProvider {
     }
   }
   return selected as AIProvider;
+}
+
+export function configuredAIModel(provider: AIProvider = configuredAIProvider()): string {
+  if (provider === "openai") return process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini";
+  if (provider === "gemini") return process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  return process.env.OLLAMA_MODEL || "llama3.2";
 }
 
 function boundedMessages(messages: AIMessage[]): AIMessage[] {
@@ -63,16 +82,19 @@ export async function generateAIResponse(messages: AIMessage[], requestedProvide
 async function generateOpenAI(messages: AIMessage[], options: AIOptions): Promise<AIResult> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new AIConfigurationError("OPENAI_API_KEY is not configured");
-  const model = process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini";
+  const model = configuredAIModel("openai");
+  const timeout = options.timeoutMs ?? 30_000;
+  if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 90_000) throw new AIConfigurationError("AI timeout must be between 1000 and 90000 ms");
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, input: messages, store: false, max_output_tokens: options.maxOutputTokens ?? 4096,
+      ...(options.jsonSchema ? { text: { format: { type: "json_schema", name: options.jsonSchema.name, schema: options.jsonSchema.schema, strict: true } } } : {}),
       // Opt-in for the original GPT-5 family only; leave other models and features unchanged.
       ...(options.reasoningEffort && /^gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(model) ? { reasoning: { effort: options.reasoningEffort } } : {}),
     }),
     redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeout),
   });
   // Never reflect a provider error body; it can include private request details.
   if (!response.ok) {
@@ -84,20 +106,21 @@ async function generateOpenAI(messages: AIMessage[], options: AIOptions): Promis
     } catch { /* Only a fixed allowlist of diagnostic codes is exposed. */ }
     throw new AIProviderError(response.status, code);
   }
-  const data: { usage?: { input_tokens: number; output_tokens: number }; status?: string; error?: unknown; output?: { type?: string; content?: { type?: string; text?: unknown }[] }[] } = await response.json();
-  if (data.status !== "completed" || data.error) throw new Error("OpenAI did not complete the response");
+  const data: { usage?: { input_tokens: number; output_tokens: number }; status?: string; incomplete_details?: { reason?: string }; error?: unknown; output?: { type?: string; content?: { type?: string; text?: unknown }[] }[] } = await response.json();
+  const usage = { inputTokens: reportedAITokens(data.usage?.input_tokens), outputTokens: reportedAITokens(data.usage?.output_tokens) };
+  if (data.status !== "completed" || data.error) throw new AIResponseError("OpenAI did not complete the response", model, usage, data.status === "incomplete" ? data.incomplete_details?.reason === "max_output_tokens" ? "output_limit" : "incomplete" : "failed");
   const text = (Array.isArray(data.output) ? data.output : []).filter(item => item.type === "message")
     .flatMap(item => Array.isArray(item.content) ? item.content : [])
     .filter(part => part.type === "output_text" && typeof part.text === "string")
     .map(part => part.text as string).join("\n").trim();
-  if (!text) throw new Error("OpenAI returned no response text");
+  if (!text) throw new AIResponseError("OpenAI returned no response text", model, usage, "empty");
   return { provider: "openai", text, model, usage: data.usage ? { inputTokens: data.usage.input_tokens, outputTokens: data.usage.output_tokens } : undefined };
 }
 
 async function generateGemini(messages: AIMessage[], options: AIOptions): Promise<AIResult> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new AIConfigurationError("GEMINI_API_KEY is not configured");
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = configuredAIModel("gemini");
   const contents = messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const system = messages.find((m) => m.role === "system")?.content;
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -120,7 +143,7 @@ async function generateOllama(messages: AIMessage[], options: AIOptions): Promis
       throw new AIConfigurationError("Production Ollama requires a secure hosted HTTPS endpoint; localhost Ollama is not accessible in production.");
     }
   }
-  const model = process.env.OLLAMA_MODEL || "llama3.2";
+  const model = configuredAIModel("ollama");
   const response = await fetch(`${base}/api/chat`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, messages, stream: false, options: { num_predict: options.maxOutputTokens ?? 4096 } }),

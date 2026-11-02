@@ -24,7 +24,7 @@ export async function getStudyMaterial(id: string): Promise<StudyMaterial | null
 export async function queueStudyImport(userId: string, courseId: string, domain: string, enabled: boolean) {
   const old = await getStudyImport(courseId);
   if (old && old.userId !== userId) throw new Error("Course ownership changed");
-  if (enabled && old?.enabled && old.domain === domain && ["queued", "running"].includes(old.status) && old.requestedAt > Date.now() - 3_600_000) return old;
+  if (enabled && old?.enabled && old.domain === domain && ["queued", "running"].includes(old.status) && old.requestedAt > Date.now() - (old.status === "running" ? 6 : 1) * 3_600_000) return old;
   const next = { courseId, userId, domain, enabled, runId: randomUUID(), status: enabled ? "queued" : "disabled", requestedAt: Date.now(), syncedAt: old?.syncedAt ?? null, lastError: null, revision: (old?.revision ?? 0) + 1 };
   if (isMysqlConfigured()) {
     await prisma.$transaction(async tx => {
@@ -62,12 +62,18 @@ export async function finishStudyImport(courseId: string, runId: string, failed 
   const lastError = failed ? "Import could not finish. Check the Canvas connection and retry." : null;
   const now = Date.now();
   await withStudyRun(courseId, runId,
-    async tx => { await tx.studyImport.update({ where: { courseId }, data: { status, lastError, ...(!failed ? { syncedAt: now } : {}) } }); return true; },
-    db => { db.prepare("UPDATE study_imports SET status=?,last_error=?,synced_at=CASE WHEN ?=0 THEN ? ELSE synced_at END WHERE course_id=?").run(status, lastError, Number(failed), now, courseId); return true; });
+    async tx => {
+      if (!failed && await tx.studyMaterial.count({ where: { courseId, status: { in: ["queued", "processing", "failed"] } } })) throw new Error("Import still has unfinished files");
+      await tx.studyImport.update({ where: { courseId }, data: { status, lastError, ...(!failed ? { syncedAt: now } : {}) } }); return true;
+    },
+    db => {
+      if (!failed && db.prepare("SELECT 1 FROM study_materials WHERE course_id=? AND status IN ('queued','processing','failed') LIMIT 1").get(courseId)) throw new Error("Import still has unfinished files");
+      db.prepare("UPDATE study_imports SET status=?,last_error=?,synced_at=CASE WHEN ?=0 THEN ? ELSE synced_at END WHERE course_id=?").run(status, lastError, Number(failed), now, courseId); return true;
+    });
 }
 export async function dueStudyImports(): Promise<StudyImport[]> {
-  // Failed imports need an explicit retry; queued events are redelivered with their same id.
+  // Failed imports need an explicit retry. Recover abandoned runs after six hours.
   const threshold = Date.now() - 6 * 3_600_000;
-  if (isMysqlConfigured()) return prisma.studyImport.findMany({ where: { enabled: true, OR: [{ status: "queued" }, { status: "completed", requestedAt: { lt: threshold } }] }, orderBy: { requestedAt: "asc" }, take: 50 });
-  return getDb().prepare(`SELECT ${importColumns} FROM study_imports WHERE enabled=1 AND (status='queued' OR (status='completed' AND requested_at<?)) ORDER BY requested_at LIMIT 50`).all(threshold) as StudyImport[];
+  if (isMysqlConfigured()) return prisma.studyImport.findMany({ where: { enabled: true, OR: [{ status: "queued" }, { status: { in: ["completed", "running"] }, requestedAt: { lt: threshold } }] }, orderBy: { requestedAt: "asc" }, take: 50 });
+  return getDb().prepare(`SELECT ${importColumns} FROM study_imports WHERE enabled=1 AND (status='queued' OR (status IN ('completed','running') AND requested_at<?)) ORDER BY requested_at LIMIT 50`).all(threshold) as StudyImport[];
 }
