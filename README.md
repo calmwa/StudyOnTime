@@ -31,7 +31,12 @@ Some features require external services and credentials. The local demo and host
 | `prisma/` | Database schema, migrations, and certificate setup notes |
 | `scripts/` | Development, migration, and service-check commands |
 | `tests/` | Unit, integration, and browser tests |
+| `presentation/` | Editable project preview slides |
 | `docs/` | Public technical documentation |
+
+## Class project preview
+
+Download the [editable StudyOnTime project preview](presentation/StudyOnTime_Project_Preview.pptx). Replace the `[Your Name]` placeholder on slide 1 before presenting.
 
 ## Useful commands
 
