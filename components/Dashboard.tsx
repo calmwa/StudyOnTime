@@ -420,7 +420,7 @@ export default function Dashboard() {
       <footer className="mt-auto border-t border-border bg-surface/50 py-6 px-4 sm:px-6 lg:px-8 text-xs text-gray-400">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            <span className="font-semibold text-gray-300">Study On Time</span>
+            <span className="font-semibold text-gray-300">StudyOnTime</span>
             <span className="mx-2 text-gray-600">&bull;</span>
             <span>Independent academic copilot. Not affiliated with or endorsed by Instructure or Canvas.</span>
           </div>

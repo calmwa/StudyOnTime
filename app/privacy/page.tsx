@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, Shield, AlertTriangle } from "lucide-react";
 
 export const metadata = {
-  title: "Privacy Policy | Study On Time",
-  description: "Privacy policy and data handling practices for Study On Time.",
+  title: "Privacy Policy | StudyOnTime",
+  description: "Privacy policy and data handling practices for StudyOnTime.",
 };
 
 export default function PrivacyPage() {
@@ -32,20 +32,20 @@ export default function PrivacyPage() {
 
         <div className="space-y-3">
           <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Privacy Policy</h1>
-          <p className="text-sm text-gray-400">Effective date: Initial Production Release &bull; Study On Time</p>
+          <p className="text-sm text-gray-400">Effective date: Initial Production Release &bull; StudyOnTime</p>
         </div>
 
         <div className="rounded-xl border border-border bg-surface p-5 text-sm text-gray-300">
           <p className="font-medium text-white">Non-Affiliation Notice</p>
           <p className="mt-1 text-xs text-gray-400">
-            Study On Time is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
+            StudyOnTime is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
           </p>
         </div>
 
         <article className="prose prose-invert max-w-none space-y-6 text-sm leading-relaxed text-gray-300">
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-white">1. Information We Collect</h2>
-            <p>Study On Time collects and processes only the information necessary to provide study scheduling, grade tracking, and AI-assisted review:</p>
+            <p>StudyOnTime collects and processes only the information necessary to provide study scheduling, grade tracking, and AI-assisted review:</p>
             <ul className="list-disc pl-5 space-y-1 text-gray-400">
               <li><strong className="text-gray-200">Account Identity:</strong> Managed securely via Clerk. Verified user identifiers are used solely to anchor tenant isolation in our database.</li>
               <li><strong className="text-gray-200">Canvas LMS Data:</strong> When you connect your Canvas account, we retrieve active enrolled courses, assignments, due dates, scores, submission status, and announcements using your supplied access token.</li>
@@ -84,7 +84,7 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-white">5. Regulatory Status Notice</h2>
             <p className="text-xs text-gray-400">
-              Study On Time is a personal student productivity and study tool. No claim of formal certification or compliance with regulations such as FERPA, GDPR, COPPA, or HIPAA is made for this initial release without prior institutional review and execution of relevant agreements.
+              StudyOnTime is a personal student productivity and study tool. No claim of formal certification or compliance with regulations such as FERPA, GDPR, COPPA, or HIPAA is made for this initial release without prior institutional review and execution of relevant agreements.
             </p>
           </section>
 

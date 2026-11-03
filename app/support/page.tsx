@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, HelpCircle, Mail, Trash2, Download, ShieldCheck, AlertCircle } from "lucide-react";
 
 export const metadata = {
-  title: "Support & Help Center | Study On Time",
-  description: "Get help with Study On Time, Canvas setup, and data management.",
+  title: "Support & Help Center | StudyOnTime",
+  description: "Get help with StudyOnTime, Canvas setup, and data management.",
 };
 
 export default function SupportPage() {
@@ -28,7 +28,7 @@ export default function SupportPage() {
         <div className="rounded-xl border border-border bg-surface p-5 text-sm text-gray-300">
           <p className="font-medium text-white">Non-Affiliation Notice</p>
           <p className="mt-1 text-xs text-gray-400">
-            Study On Time is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
+            StudyOnTime is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
           </p>
         </div>
 
@@ -65,7 +65,7 @@ export default function SupportPage() {
             <div className="rounded-xl border border-border bg-surface p-5 space-y-2">
               <h3 className="text-sm font-semibold text-white">How do I generate a Canvas Personal Access Token?</h3>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Log into your school&rsquo;s Canvas portal. Navigate to <strong>Account &rarr; Settings</strong>. Scroll down to <strong>Approved Integrations</strong> and click <strong>+ New Access Token</strong>. Provide a purpose such as &ldquo;Study On Time&rdquo; and copy the generated token once into the connection field in Settings.
+                Log into your school&rsquo;s Canvas portal. Navigate to <strong>Account &rarr; Settings</strong>. Scroll down to <strong>Approved Integrations</strong> and click <strong>+ New Access Token</strong>. Provide a purpose such as &ldquo;StudyOnTime&rdquo; and copy the generated token once into the connection field in Settings.
               </p>
             </div>
 
@@ -86,7 +86,7 @@ export default function SupportPage() {
             <div className="rounded-xl border border-border bg-surface p-5 space-y-2">
               <h3 className="text-sm font-semibold text-white">Why are some assignment grades marked &ldquo;unavailable&rdquo;?</h3>
               <p className="text-xs text-gray-400 leading-relaxed">
-                When an instructor mutes assignment grades or does not publish a course grade, Study On Time preserves Canvas&rsquo;s authoritative privacy setting and displays the status as unavailable rather than fabricating a score.
+                When an instructor mutes assignment grades or does not publish a course grade, StudyOnTime preserves Canvas&rsquo;s authoritative privacy setting and displays the status as unavailable rather than fabricating a score.
               </p>
             </div>
           </div>

@@ -4,7 +4,7 @@ import { BookOpen, CalendarDays, GraduationCap, Timer } from "lucide-react";
 export function Welcome() {
   return <div className="min-h-screen bg-background">
     <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6">
-      <Link href="/" className="flex items-center gap-2 font-bold text-lg"><GraduationCap className="text-emerald-400" />Study On Time</Link>
+      <Link href="/" className="flex items-center gap-2 font-bold text-lg"><GraduationCap className="text-emerald-400" />StudyOnTime</Link>
       <nav aria-label="Account navigation" className="flex items-center gap-5 text-sm"><Link href="/sign-in" className="text-gray-200 hover:text-emerald-300">Log in</Link><Link href="/sign-up" className="rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-black hover:bg-emerald-400">Create account</Link></nav>
     </header>
     <main className="mx-auto max-w-6xl px-6 pb-16 pt-14 sm:pt-24">

@@ -8,7 +8,7 @@ export default function AuthPage() {
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 bg-background px-4 py-10">
       <Link href="/welcome" className="text-sm font-semibold text-emerald-300">
-        ← Study On Time
+        ← StudyOnTime
       </Link>
       <h1 className="text-2xl font-bold">Welcome back</h1>
       {clerkConfigured ? (

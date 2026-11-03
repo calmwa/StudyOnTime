@@ -15,7 +15,7 @@ interface State {
  * Catches Clerk SDK rendering / network errors and shows a visible
  * error state instead of a blank form.  Common causes:
  * - The publishable key encodes a stale Clerk frontend-API domain
- *   (e.g. clerk.canvascopilot.com instead of clerk.studyontime.com).
+ *   (e.g. clerk.studyontime.com instead of clerk.studyontime.com).
  * - DNS for the Clerk subdomain has not propagated yet.
  * - Network failure reaching Clerk's servers.
  */

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, BookOpen, AlertTriangle } from "lucide-react";
 
 export const metadata = {
-  title: "Terms of Service | Study On Time",
-  description: "Terms of service and acceptable use for Study On Time.",
+  title: "Terms of Service | StudyOnTime",
+  description: "Terms of service and acceptable use for StudyOnTime.",
 };
 
 export default function TermsPage() {
@@ -32,13 +32,13 @@ export default function TermsPage() {
 
         <div className="space-y-3">
           <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Terms of Service</h1>
-          <p className="text-sm text-gray-400">Effective date: Initial Production Release &bull; Study On Time</p>
+          <p className="text-sm text-gray-400">Effective date: Initial Production Release &bull; StudyOnTime</p>
         </div>
 
         <div className="rounded-xl border border-border bg-surface p-5 text-sm text-gray-300">
           <p className="font-medium text-white">Non-Affiliation Statement</p>
           <p className="mt-1 text-xs text-gray-400">
-            Study On Time is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
+            StudyOnTime is an independent product and is not affiliated with or endorsed by Instructure or Canvas.
           </p>
         </div>
 
@@ -46,14 +46,14 @@ export default function TermsPage() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-white">1. Description of Service</h2>
             <p>
-              Study On Time provides students with personal study scheduling, assignment workload visualization, What-If grade projection simulations, and AI-assisted document review grounded in course materials.
+              StudyOnTime provides students with personal study scheduling, assignment workload visualization, What-If grade projection simulations, and AI-assisted document review grounded in course materials.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-white">2. Academic Integrity & Responsible Use</h2>
             <p>
-              Students are responsible for complying with the honor codes, student codes of conduct, and academic integrity policies of their respective universities or educational institutions. Study On Time is an organization and study preparation tool; it should never be used in a manner that violates institutional policies or course guidelines.
+              Students are responsible for complying with the honor codes, student codes of conduct, and academic integrity policies of their respective universities or educational institutions. StudyOnTime is an organization and study preparation tool; it should never be used in a manner that violates institutional policies or course guidelines.
             </p>
           </section>
 

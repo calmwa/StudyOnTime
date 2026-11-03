@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <GraduationCap className="h-6 w-6 text-black" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <span className="block text-base font-bold tracking-tight text-white sm:text-lg">Study On Time</span>
+            <span className="block text-base font-bold tracking-tight text-white sm:text-lg">StudyOnTime</span>
             <button
               type="button"
               onClick={onOpenOnboarding}

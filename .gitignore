@@ -6,6 +6,12 @@ node_modules
 academic_copilot.db
 academic_copilot.db-shm
 academic_copilot.db-wal
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 .env
 .env.local
 uploads
@@ -18,6 +24,34 @@ playwright-report/
 test-results/
 .vercel/
 .local-test/
+
+# Local-only agent instructions and project planning/archive material.
+/.agents/
+/AGENTS.md
+/CLAUDE.md
+/docs/planning/
+/research/
+/skills-lock.json
+/DEPLOYMENT_DECISIONS.md
+/DEPLOYMENT_RUNBOOK.md
+/EXTERNAL_ACTIONS.md
+/EXTERNAL_SERVICES_SETUP.md
+/ISSUE_LOG.md
+/LIVE_DATA_REVIEW.md
+/LOCAL_TESTING.md
+/PRIVACY_READINESS.md
+/PRODUCTION_CHECKLIST.md
+/PRODUCTION_READINESS_REPORT.md
+/WALKTHROUGH.md
+/docs/SECURITY-REVIEW.md
+/docs/KNOWLEDGE_MIRROR_OWNER_REVIEW.md
+/docs/KNOWLEDGE_MIRROR_PROGRESS.md
+/docs/KNOWLEDGE_MIRROR_IMPLEMENTATION_PLAN.md
+/docs/KNOWLEDGE_MIRROR_HARDENING.md
+/docs/STUDY-BUDDY-IMPLEMENTATION-PLAN.md
+/docs/STUDY-BUDDY-SIMPLE-SETUP.md
+/docs/VERCEL-LAUNCH.md
+/docs/CANVAS-SYNC-REPAIR.md
 
 # Environment files may contain credentials. Keep only the template.
 .env.*
