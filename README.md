@@ -52,3 +52,7 @@ Some integration, browser, database, and deployment checks need local services o
 ## Documentation
 
 See [the documentation index](docs/README.md) for the architecture, data model, evaluation notes, deployment overview, and feature documentation.
+
+## Showcase stabilization branch
+
+See [the stabilization notes](docs/SHOWCASE-STABILIZATION.md) for the current course-study workflows, controlled validation and remaining educational/hosted gates. This branch is a review candidate; it does not enable or deploy the live service.

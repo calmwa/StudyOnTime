@@ -7,10 +7,11 @@ export class StudyCostConfigurationError extends Error {
   constructor() { super("Study Buddy's operating budget is not configured for this model. Original course materials remain available."); }
 }
 export class StudyCostLimitError extends Error {
-  constructor(readonly retryAfter: number) { super("Study Buddy's daily operating budget is reached. Please try again after the daily reset."); }
+  readonly retryAfter: number;
+  constructor(retryAfter: number) { super("Study Buddy's daily operating budget is reached. Please try again after the daily reset."); this.retryAfter = retryAfter; }
 }
-export interface StudyCostInput { texts: string[]; maxOutputTokens: number; }
-interface Rates { model: string; input: number; output: number; }
+export interface StudyCostInput { texts: string[]; maxOutputTokens: number; webSearch?: boolean; }
+interface Rates { model: string; input: number; output: number; webSearch?: { perCall: number; maximum: number; calls?: number }; }
 export interface StudyCostQuote { reservation: number; rates: Rates; userLimit: number; siteLimit: number; }
 export function studyCostEnabled() { return process.env.NODE_ENV === "production" || process.env.STUDY_COST_CONTROLS_ENABLED === "true"; }
 /** Decimal USD to integer microdollars; no floating-point budget comparisons. */
@@ -33,18 +34,35 @@ export function quoteStudyCost(provider: string, model: string | undefined, inpu
   let configured;
   try { configured = JSON.parse(process.env.STUDY_MODEL_RATES_JSON || "{}"); } catch { throw new StudyCostConfigurationError(); }
   const entry = configured?.[`openai:${model}`];
-  const rates = { model, input: dollars(entry?.input), output: dollars(entry?.output, input.maxOutputTokens === 0) };
+  const rates: Rates = { model, input: dollars(entry?.input), output: dollars(entry?.output, input.maxOutputTokens === 0) };
+  if (input.webSearch !== undefined && typeof input.webSearch !== "boolean") throw new StudyCostConfigurationError();
+  if (input.webSearch) rates.webSearch = { perCall: dollars(process.env.STUDY_WEB_SEARCH_USD || "0.01"), maximum: 1 };
   // Current text-only calls: UTF-8 bytes plus a generous framing allowance.
   // This is a conservative reservation estimate, not an exact tokenizer count.
   const bytes = Buffer.byteLength(JSON.stringify(input.texts), "utf8");
   if (bytes > 400_000) throw new StudyCostConfigurationError();
-  return { reservation: Math.max(1, cost(bytes + 4096, input.maxOutputTokens, rates)), rates,
+  // Reserve the documented maximum 128k search context plus one search fee.
+  // Search tokens are separate from the caller's supplied prompt text.
+  return { reservation: Math.max(1, cost(bytes + 4096 + (input.webSearch ? 128000 : 0), input.maxOutputTokens, rates) + (rates.webSearch?.perCall || 0)), rates,
     userLimit: dollars(process.env.STUDY_USER_DAILY_USD), siteLimit: dollars(process.env.STUDY_SITE_DAILY_USD) };
 }
 export function estimateStudyCost(ratesJson: string | null, input: number | null, output: number | null, model?: string): number | null {
   if (!ratesJson || input === null || output === null) return null;
-  try { const rates = JSON.parse(ratesJson) as Rates; return model && model !== rates.model ? null : cost(input, output, rates); }
+  try {
+    const rates = JSON.parse(ratesJson) as Rates;
+    if (model && model !== rates.model) return null;
+    if (rates.webSearch && (!Number.isInteger(rates.webSearch.calls) || rates.webSearch.calls! < 0 || rates.webSearch.calls! > rates.webSearch.maximum)) return null;
+    return cost(input, output, rates) + (rates.webSearch ? rates.webSearch.perCall * rates.webSearch.calls! : 0);
+  }
   catch { return null; }
+}
+export function recordedStudyCostRates(ratesJson: string | null, webSearchCalls?: number): string | null {
+  if (!ratesJson || webSearchCalls === undefined) return ratesJson;
+  try {
+    const rates = JSON.parse(ratesJson) as Rates;
+    if (!rates.webSearch || !Number.isInteger(webSearchCalls) || webSearchCalls < 0 || webSearchCalls > rates.webSearch.maximum) return ratesJson;
+    return JSON.stringify({ ...rates, webSearch: { ...rates.webSearch, calls: webSearchCalls } });
+  } catch { return ratesJson; }
 }
 function buckets(userId: string, day: Date, quote: StudyCostQuote) {
   const date = day.toISOString().slice(0,10);

@@ -314,6 +314,19 @@ function initSchema(db: Database.Database) {
     FOREIGN KEY(assignment_id) REFERENCES assignments(id) ON DELETE CASCADE
   )`);
 
+  db.exec(`CREATE TABLE IF NOT EXISTS study_checklists (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    assignment_id TEXT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 0, state_json TEXT NOT NULL,
+    UNIQUE(user_id,assignment_id)
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS course_study_sessions (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 0, messages_json TEXT NOT NULL, sources_json TEXT NOT NULL,
+    UNIQUE(user_id,course_id)
+  )`);
   db.exec(`CREATE TABLE IF NOT EXISTS study_imports (
     course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

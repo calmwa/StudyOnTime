@@ -12,7 +12,7 @@ export async function knowledgeAssignmentReviews(userId: string, assignmentId: s
   if (!assignment.status.eligibleForStudyRecommendation) return empty;
   const graph = await knowledgeGraph(userId, assignment.courseId);
   const aliases = await knowledgeQuery<{concept_id: string; name: string}>("SELECT concept_id,name FROM knowledge_aliases WHERE user_id=? AND course_id=? ORDER BY id LIMIT 1001", [userId, assignment.courseId]);
-  const linked = new Set(context.sources.filter(source => source.assignmentLink).map(source => source.id));
+  const linked = new Set(context.sources.filter(source => source.assignmentLink && source.assignmentLink.origin !== "module_context").map(source => source.id));
   const text = `${assignment.name}\n${assignmentText(assignment.description)}`;
   const candidates = graph.nodes.map(node => {
     const mentioned = [node.name, ...aliases.slice(0, 1000).filter(alias => alias.concept_id === node.id).map(alias => alias.name)].some(term => explicitlyMentionsConcept(text, term));

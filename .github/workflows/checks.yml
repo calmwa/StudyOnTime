@@ -18,6 +18,9 @@ jobs:
       AUTH_SESSION_SECRET: ci-session-secret-only-not-for-production
       ENCRYPTION_SECRET: ci-encryption-secret-only-not-for-production
       STORAGE_PROVIDER: local
+      AI_PROVIDER: ollama
+      NEXT_PUBLIC_STUDY_BUDDY_ENABLED: 'true'
+      KNOWLEDGE_MIRROR_ENABLED: 'true'
       RUN_MYSQL_TESTS: '1'
     steps:
       - uses: actions/checkout@v4

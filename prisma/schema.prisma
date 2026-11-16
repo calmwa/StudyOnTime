@@ -34,6 +34,8 @@ model User {
   studyCostBudgets StudyCostBudget[]
   studyUsage StudyUsage[]
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
+  courseStudySessions CourseStudySession[]
 
   studyImports StudyImport[]
   studyMaterials StudyMaterial[]
@@ -94,6 +96,8 @@ model Course {
   aiSummaries AiSummary[]
 
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
+  courseStudySessions CourseStudySession[]
 
   studyImport StudyImport?
   studyMaterials StudyMaterial[]
@@ -156,6 +160,7 @@ model Assignment {
   tasks           StudyTask[]
 
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
 
   fileLinks AssignmentFileLink[]
 
@@ -668,4 +673,31 @@ model KnowledgePracticeAttempt {
   rubric KnowledgePracticeRubric @relation(fields: [rubricId], references: [id], onDelete: Cascade)
   @@index([userId,assignmentId], map: "knowledge_practice_attempts_owner_assignment_idx")
   @@map("knowledge_practice_attempts")
+}
+
+model CourseStudySession {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  revision Int @default(0)
+  messagesJson String @map("messages_json") @db.LongText
+  sourcesJson String @map("sources_json") @db.Text
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@unique([userId, courseId])
+  @@map("course_study_sessions")
+}
+
+model StudyChecklist {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  assignmentId String @map("assignment_id")
+  revision Int @default(0)
+  stateJson String @map("state_json") @db.LongText
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@unique([userId, assignmentId])
+  @@map("study_checklists")
 }

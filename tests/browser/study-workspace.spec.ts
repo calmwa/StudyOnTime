@@ -1,6 +1,55 @@
 import { test, expect } from "@playwright/test";
 import { engineeringPdf, beamLecture } from "../fixtures/engineering-pdf";
 
+test("uploading another lecture preserves unsaved source choices and saved scope resumes after reload", async ({ page, request }) => {
+  const courses = (await (await request.get("/api/courses")).json()).courses;
+  const course = courses.filter((item: { assignments: unknown[] }) => item.assignments.length).at(-1), assignment = course.assignments[0];
+  const first = await request.post("/api/rag/ingest-file", { multipart: { course_id: course.id, file: { name: "Keep selected.pdf", mimeType: "application/pdf", buffer: engineeringPdf(beamLecture) } } });
+  expect(first.status()).toBe(200);
+  const before = await (await request.get(`/api/study/workspace?assignment=${assignment.id}`)).json();
+  expect((await request.post("/api/study/workspace", { data: { assignment: assignment.id, revision: before.state.revision, sourceIds: [] } })).status()).toBe(200);
+  await page.goto(`/study?assignment=${assignment.id}`);
+  const original = page.getByRole("checkbox", { name: "Keep selected.pdf", exact: true });
+  await original.check();
+  const upload = page.waitForResponse(response => response.url().endsWith("/api/rag/ingest-file") && response.request().method() === "POST");
+  await page.getByLabel("Upload a lecture PDF", { exact: true }).setInputFiles({ name: "Added lecture.pdf", mimeType: "application/pdf", buffer: engineeringPdf(["A second fictional lecture with enough text to extract."]) });
+  expect((await upload).status()).toBe(200);
+  const added = page.getByRole("checkbox", { name: "Added lecture.pdf", exact: true });
+  await expect(added).toBeChecked(); await expect(original).toBeChecked();
+  const saved = page.waitForResponse(response => response.url().endsWith("/api/study/workspace") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Save source selection", exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await page.reload(); await expect(original).toBeChecked(); await expect(added).toBeChecked();
+});
+
+test("minimal workspace collapses long text with keyboard controls and preserves drafts", async ({page,request}) => {
+  const courses=(await(await request.get("/api/courses")).json()).courses;
+  const assignment=courses.flatMap((course:{assignments:{id:string}[]})=>course.assignments)[0];
+  const original=await(await request.get(`/api/study/workspace?assignment=${assignment.id}`)).json();
+  const instructions="Read the complete assignment requirements before choosing a method. ".repeat(30)+"Final instructor requirement.";
+  const response="A long source-grounded explanation with the reasoning kept intact. ".repeat(7)+"Final explanation detail.";
+  let writes=0;
+  await page.route("**/api/study/workspace?*",route=>route.fulfill({json:{...original,assignment:{...original.assignment,description:instructions,courseName:"Fictional course with a very long instructor-provided name ".repeat(8)},state:{...original.state,messages:[{role:"assistant",content:response}],sourceIds:[]}}}));
+  page.on("request",request=>{if(request.method()==="POST"&&new URL(request.url()).pathname.startsWith("/api/"))writes++;});
+  await page.goto(`/study?assignment=${assignment.id}`);
+  const full=page.locator("summary").filter({hasText:/^Read full response$/});
+  await expect(page.getByText(response,{exact:true})).not.toBeVisible();
+  await page.getByLabel("Ask about this assignment",{exact:true}).fill("Keep my unsent question");
+  await full.focus();await page.keyboard.press("Enter");
+  await expect(page.getByText(response,{exact:true})).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(response,{exact:true})).not.toBeVisible();
+  await expect(page.getByLabel("Ask about this assignment",{exact:true})).toHaveValue("Keep my unsent question");
+  const instructionToggle=page.locator("summary").filter({hasText:/^Full assignment instructions$/});
+  await instructionToggle.click();await expect(page.getByText(instructions,{exact:true})).toBeVisible();await instructionToggle.click();
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`.local-test/study-minimal-${width}.png`,fullPage:true});
+  }
+  expect(writes).toBe(0);
+});
+
 test("assignment workspace saves source selection and opens an exact PDF citation on desktop and mobile", async ({ page, request }) => {
   const courses = (await (await request.get("/api/courses")).json()).courses;
   const assignments = courses.flatMap((c: { assignments?: { id: string }[]; categories?: { assignments?: { id: string }[] }[] }) => [...(c.assignments || []), ...(c.categories || []).flatMap(category => category.assignments || [])]);

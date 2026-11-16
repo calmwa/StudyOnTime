@@ -27,12 +27,15 @@
     "check:study": "tsx scripts/check-study-workspace.ts",
     "check:knowledge-mirror:practice-evaluation": "tsx scripts/check-knowledge-practice-evaluation.ts",
     "prepare:knowledge-mirror:practice": "tsx scripts/prepare-knowledge-practice.ts",
+    "prepare:knowledge-mirror:practice-bindings": "tsx scripts/prepare-bound-knowledge-practice.ts",
     "check:knowledge-mirror:assessment": "tsx scripts/check-knowledge-assessment.ts",
     "check:knowledge-mirror": "tsx scripts/check-knowledge-mirror.ts",
     "check:knowledge-mirror:worker": "tsx scripts/check-knowledge-worker.ts",
     "check:study:mysql": "node scripts/check-study-mysql.cjs",
+    "check:canvas:mysql": "node scripts/check-study-mysql.cjs --canvas",
     "check:study:readiness": "tsx scripts/check-study-readiness.ts",
-    "check:study:worker": "tsx scripts/check-study-worker.ts"
+    "check:study:worker": "tsx scripts/check-study-worker.ts",
+    "prepare:study:quality-review": "tsx scripts/prepare-study-quality-review.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

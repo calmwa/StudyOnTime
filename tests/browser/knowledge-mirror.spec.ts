@@ -95,6 +95,7 @@ test("difficulty reports are explicit, retries keep identity and review suggesti
   await page.route("**/api/knowledge-mirror/recommendations?*", route => route.fulfill({json:{assignmentId:assignment.id,courseId:course.id,dueAt:null,deadlineReason:"No due date provided; choose when to review.",truncated:false,suggestions:cleared?[]:[{conceptId:concept,name:"Chain rule",reason:"You reported difficulty with this concept. This is your self-report, not an assessment of understanding.",association:"The concept is explicitly mentioned in this assignment's instructions.",signalEventId:"self-report",signalOccurredAt:"2026-10-21T12:00:00Z",basis:"self_report",evidence:graph(course.id).evidence[0]}]}}));
   cleared = false;
   await page.goto(`/study?assignment=${assignment.id}`);
+  await page.locator("summary").filter({hasText:/^Concepts to review$/}).click();
   const reviews = page.getByRole("region", {name:"Suggested concept review"});
   await expect(reviews).toContainText("You reported difficulty");
   await expect(reviews).toContainText("explicitly mentioned");
@@ -119,7 +120,7 @@ test("extraction recovery reads bounded status pages and retries only after an e
     expect(ids.length).toBeLessThanOrEqual(10);
     if(withdrawn) return route.fulfill({status:404,json:{error:"A source is no longer available. Refresh the workspace."}});
     if(queued)queuedReads++;
-    return route.fulfill({json:{courseId:course.id,configured:true,documents:ids.map(id=>({documentId:id,runId:"fixture-run",status:id==="recovery-0"?(queued?(queuedReads>1?"succeeded":"queued"):"failed"):"failed",remainingAttempts:id==="recovery-1"?0:2,attempts:id==="recovery-1"?3:1,canRequest:id==="recovery-0"&&!queued,hasPreviousRun:true,errorCode:null}))}});
+    return route.fulfill({json:{courseId:course.id,configured:true,documents:ids.map(id=>({documentId:id,runId:"fixture-run",status:id==="recovery-0"?(queued?(queuedReads>1?"succeeded":"queued"):"failed"):"failed",remainingAttempts:id==="recovery-1"?0:2,attempts:id==="recovery-1"?3:1,canRequest:id==="recovery-0"&&!queued,hasPreviousRun:true,errorCode:id==="recovery-2"?"provider_authentication_failed":null}))}});
   });
   await page.route("**/api/knowledge-mirror/extractions",route=>{
     expect(route.request().method()).toBe("POST");expect(route.request().postDataJSON()).toEqual({documentId:"recovery-0"});posts++;queued=true;
@@ -131,6 +132,8 @@ test("extraction recovery reads bounded status pages and retries only after an e
   expect(posts).toBe(0);await expect(page.getByRole("checkbox",{name:"Recovery 0.pdf",exact:true})).not.toBeChecked();
   await expect(panel.getByText("Attempt limit reached.",{exact:false})).toBeVisible();
   await expect(panel.getByRole("button",{name:"Retry extraction for Recovery 1.pdf",exact:true})).toHaveCount(0);
+  await expect(panel.getByText("The AI provider connection needs repair.",{exact:false})).toBeVisible();
+  await expect(panel.getByRole("button",{name:"Retry extraction for Recovery 2.pdf",exact:true})).toHaveCount(0);
   await panel.getByRole("button",{name:"Retry extraction for Recovery 0.pdf",exact:true}).click();
   await expect(panel.getByText("Queued for background processing",{exact:true})).toBeVisible();
   await expect(panel.getByText("Extracted within the stated coverage",{exact:true})).toBeVisible();

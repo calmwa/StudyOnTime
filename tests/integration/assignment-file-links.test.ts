@@ -31,10 +31,13 @@ test("assignment links persist atomically and rank only current owned accessible
     : db!.prepare("SELECT canvas_file_id AS canvasFileId,upstream_reference AS upstreamReference FROM assignment_file_links WHERE user_id=? ORDER BY canvas_file_id").all(user) as { canvasFileId: number; upstreamReference: string }[];
   const req = (suffix: string, owner = user) => new Request(`http://localhost/api/${suffix}`, { headers: { authorization: `Bearer ${createSessionToken({ userId: owner })}` } });
   const original = '<p>Calculate bending stress.</p><a href="/courses/81/files/42/download?verifier=PRIVATE">Lecture</a><a href="/files/43">Other course</a><a href="/files/44">Foreign</a><a href="https://evil.example/files/45">External</a><a href="/courses/99/files/46">Wrong course</a>';
-  let description: string | null | undefined = original, denied = false, calls = 0;
+  let description: string | null | undefined = original, denied = false, calls = 0, moduleCase = "normal";
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
     calls++;
     const url = new URL(String(input)); assert.equal(url.origin, "https://canvas.example.edu");
+    if (url.pathname.endsWith("/modules")) return moduleCase === "denied" ? new Response("denied", {status:403}) : Response.json([{id:20,items_count:moduleCase === "oversized_pages" ? 52 : 4}]);
+    if (url.pathname.endsWith("/modules/20/items")) return Response.json(moduleCase === "oversized_pages" ? [{id:1,type:"Assignment",content_id:83},...Array.from({length:51},(_,index)=>({id:index+2,type:"Page",page_url:`page-${index}`}))] : moduleCase === "incomplete" ? [] : [{id:1,type:"File",content_id:42},{id:2,type:"File",content_id:47},{id:3,type:"Assignment",content_id:83},{id:4,type:"Page",page_url:"unit-one"}]);
+    if (url.pathname.endsWith("/pages/unit-one")) return Response.json({body:'<a href="/courses/81/files/48">Reading</a><a href="https://evil.example/files/99">Ignore</a>',published:true});
     if (url.pathname.endsWith("/courses")) return Response.json([{ id: 81, course_code: "ME", name: "Mechanics" }]);
     if (url.pathname.endsWith("assignment_groups")) return denied ? new Response("denied", { status: 403 }) : Response.json([{ id: 82, name: "Work", group_weight: 0, assignments: [{ id: 83, name: "Beam bending", due_at: null, points_possible: 100, ...(description === undefined ? {} : { description }) }] }]);
     if (url.pathname.endsWith("announcements")) return Response.json([]);
@@ -92,6 +95,7 @@ test("assignment links persist atomically and rank only current owned accessible
     await execute("INSERT INTO document_chunks(id,user_id,course_id,document_id,chunk_index,page_number,content) VALUES ('p2-version-two-chunk',?,?,'p2-version-two',0,3,'Updated lecture text.')", user, course);
     await execute("UPDATE documents SET study_available=0 WHERE id='p2-linked'");
     await execute("UPDATE study_materials SET document_id='p2-version-two' WHERE id='material-p2-linked'");
+    await execute("UPDATE documents SET study_available=1 WHERE id='p2-linked'"); // Metadata alone must not expose the obsolete material version.
     assert.deepEqual((await linkedAssignmentSources(user, assignment)).map(source => [source.id, source.hash, source.page]), [["p2-version-two", "version-two", 3]]);
     assert.ok(!(await studyContext(user, assignment))!.sources.some(source => source.id === "p2-linked"));
     await execute("UPDATE study_materials SET document_id='p2-linked' WHERE id='material-p2-linked'");
@@ -133,6 +137,25 @@ test("assignment links persist atomically and rank only current owned accessible
     assert.equal((await (await exporter.GET(req("account/export", stranger))).json()).assignmentFileLinks.length, 0);
     description = null; await sync(); assert.deepEqual(await links(), []);
     description = original; await sync();
+    process.env.STUDY_MODULE_LINKS_ENABLED = "true";
+    const { refreshStudyModuleLinks } = await import("../../lib/study-module-links");
+    await addDocument("p2-module", user, course, 47, "Module.pdf", "Context from the module.");
+    await addDocument("p2-page-file", user, course, 48, "Page link.pdf", "Context linked by a Canvas page.");
+    const discovered = await refreshStudyModuleLinks(user, course);
+    assert.equal(discovered.modules, 1); assert.equal(discovered.pages, 1);
+    let moduleSources = await linkedAssignmentSources(user, assignment);
+    assert.equal(moduleSources.find(source=>source.id === "p2-linked")!.origin, "assignment_link", "explicit links win over module context");
+    assert.equal(moduleSources.find(source=>source.id === "p2-module")!.origin, "module_context");
+    assert.equal(moduleSources.find(source=>source.id === "p2-page-file")!.origin, "module_context");
+    const beforeIncomplete = JSON.stringify(await links()); moduleCase = "incomplete";
+    await assert.rejects(refreshStudyModuleLinks(user, course)); assert.equal(JSON.stringify(await links()), beforeIncomplete);
+    await assert.rejects(refreshStudyModuleLinks(stranger, course));
+    moduleCase = "oversized_pages"; await assert.rejects(refreshStudyModuleLinks(user,course)); assert.equal(JSON.stringify(await links()),beforeIncomplete);
+    moduleCase = "normal"; await sync();
+    assert.ok((await linkedAssignmentSources(user, assignment)).some(source=>source.origin === "module_context"), "assignment sync preserves module-origin links");
+    moduleCase = "denied"; await assert.rejects(refreshStudyModuleLinks(user, course));
+    moduleSources = await linkedAssignmentSources(user, assignment);
+    assert.ok(moduleSources.every(source=>source.origin === "assignment_link"), "known module denial retracts only module associations");
     await execute("UPDATE documents SET stored_path=NULL WHERE user_id=?", user);
     const deleted = await deletion.DELETE(new Request("http://localhost/api/account/data", { method: "DELETE", headers: { authorization: `Bearer ${createSessionToken({ userId: user })}`, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE" }) }));
     assert.equal(deleted.status, 200); assert.deepEqual(await links(), []);

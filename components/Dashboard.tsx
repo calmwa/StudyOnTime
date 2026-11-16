@@ -439,7 +439,7 @@ export default function Dashboard() {
         courses={courses.map((c) => ({ id: c.id, code: c.code, color: c.color }))}
         onSettingsSaved={() => {}}
       />
-      {studyBuddyEnabled() && <StudyBuddyPanel open={isStudyBuddyOpen} onOpenChange={setIsStudyBuddyOpen} courses={courses} activeCourseId={selectedCourse?.id} />}
+      {studyBuddyEnabled() && <StudyBuddyPanel key={selectedCourse?.id || "general-study"} open={isStudyBuddyOpen} onOpenChange={setIsStudyBuddyOpen} courses={courses} activeCourseId={selectedCourse?.id} />}
     </div>
   );
 }

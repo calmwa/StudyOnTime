@@ -18,7 +18,7 @@ export function knowledgeProvider() {
 export async function processKnowledgeExtraction(id: string) {
   if (!knowledgeMirrorEnabled()) return { status: "paused" };
   const token = randomUUID(), now = new Date(), until = new Date(now.getTime() + 10 * 60_000);
-  const claimed = await knowledgeWrite("UPDATE knowledge_extraction_runs SET status='running',attempts=attempts+1,lease_token=?,lease_until=?,finished_at=NULL WHERE id=? AND attempts<3 AND (status IN ('queued','failed') OR (status='running' AND lease_until<=?))", [token, until, id, now]);
+  const claimed = await knowledgeWrite("UPDATE knowledge_extraction_runs SET status='running',attempts=attempts+1,lease_token=?,lease_until=?,finished_at=NULL WHERE id=? AND attempts<3 AND (error_code IS NULL OR error_code!='provider_authentication_failed') AND (status IN ('queued','failed') OR (status='running' AND lease_until<=?))", [token, until, id, now]);
   if (!claimed) return { status: (await knowledgeRun(id))?.status || "missing" };
   const run = (await knowledgeRun(id))!;
   let usageId: string | undefined, outcome: StudyUsageOutcome = "failed";
@@ -62,6 +62,7 @@ export async function processKnowledgeExtraction(id: string) {
     return { status: "succeeded", concepts: extraction.concepts.length, relations: extraction.relations.length, truncated: source.truncated };
   } catch {
     await finishKnowledgeRun(id, token, failureCode);
+    if (failureCode === "provider_authentication_failed") return { status: "failed", errorCode: failureCode };
     throw new Error("Knowledge extraction failed; retry is bounded by the stored attempt limit");
   } finally { if (usageId) await trySettleStudyUsage(run.user_id, usageId, outcome); }
 }

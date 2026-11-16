@@ -1,7 +1,7 @@
 export type AIMessage = { role: "system" | "user" | "assistant"; content: string };
 export type AIProvider = "openai" | "gemini" | "ollama";
 
-export interface AIOptions { maxOutputTokens?: number; timeoutMs?: number; reasoningEffort?: "minimal" | "low"; jsonSchema?: { name: string; schema: Record<string, unknown> }; }
+export interface AIOptions { model?: string; maxOutputTokens?: number; timeoutMs?: number; reasoningEffort?: "minimal" | "low"; jsonSchema?: { name: string; schema: Record<string, unknown> }; }
 export interface AIResult {
   provider: AIProvider;
   text: string;
@@ -82,7 +82,8 @@ export async function generateAIResponse(messages: AIMessage[], requestedProvide
 async function generateOpenAI(messages: AIMessage[], options: AIOptions): Promise<AIResult> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new AIConfigurationError("OPENAI_API_KEY is not configured");
-  const model = configuredAIModel("openai");
+  const model = options.model?.trim() || configuredAIModel("openai");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,190}$/.test(model)) throw new AIConfigurationError("Invalid server model configuration");
   const timeout = options.timeoutMs ?? 30_000;
   if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 90_000) throw new AIConfigurationError("AI timeout must be between 1000 and 90000 ms");
   const response = await fetch("https://api.openai.com/v1/responses", {
@@ -90,8 +91,8 @@ async function generateOpenAI(messages: AIMessage[], options: AIOptions): Promis
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, input: messages, store: false, max_output_tokens: options.maxOutputTokens ?? 4096,
       ...(options.jsonSchema ? { text: { format: { type: "json_schema", name: options.jsonSchema.name, schema: options.jsonSchema.schema, strict: true } } } : {}),
-      // Opt-in for the original GPT-5 family only; leave other models and features unchanged.
-      ...(options.reasoningEffort && /^gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(model) ? { reasoning: { effort: options.reasoningEffort } } : {}),
+      // Original GPT-5 supports minimal/low; later GPT-5 families support low.
+      ...(options.reasoningEffort && (/^gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(model) || options.reasoningEffort === "low" && /^gpt-5\.\d+(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) ? { reasoning: { effort: options.reasoningEffort } } : {}),
     }),
     redirect: "error",
     signal: AbortSignal.timeout(timeout),

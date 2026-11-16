@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 interface ImportStatus {
-  configured: boolean; connected: boolean; enabled: boolean; status: string;
+  moduleDiscovery?: boolean; configured: boolean; connected: boolean; enabled: boolean; status: string;
   lastSyncedAt: number | null; error: string | null;
   materials: { id: string; name: string; status: string; message: string | null; pageCount: number; textPages: number }[];
 }
@@ -37,6 +37,15 @@ export function StudyImportPanel({ courseId, onSourcesChanged }: { courseId: str
     } catch (error) { setNotice(error instanceof Error ? error.message : "Import unavailable"); }
     finally { setBusy(false); }
   }
+  async function refreshModules() {
+    setBusy(true); setNotice("");
+    try {
+      const response = await fetch("/api/study/module-links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ courseId }) });
+      const result = await response.json(); if (!response.ok) throw Error(result.error || "Module discovery unavailable");
+      setNotice(`Checked ${result.modules} modules and ${result.pages} pages. Shared-module suggestions are not required reading.`); onSourcesChanged();
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Module discovery unavailable"); }
+    finally { setBusy(false); }
+  }
   return <div className="my-4 rounded border border-border p-3" aria-label="Canvas material imports">
     <h3 className="text-sm font-semibold">Course materials from Canvas</h3>
     {state && <>
@@ -45,6 +54,7 @@ export function StudyImportPanel({ courseId, onSourcesChanged }: { courseId: str
       <div className="mt-2 flex flex-wrap gap-3 text-xs">
         {state.configured && state.connected && <button disabled={busy} onClick={() => void action(state.enabled ? "sync" : "enable")} className="text-violet-300 underline">{state.enabled ? "Check for changes / Retry" : "Enable course imports"}</button>}
         {state.enabled && <button disabled={busy} onClick={() => void action("disable")} className="text-gray-300 underline">Disable imports and Canvas sources</button>}
+        {state.moduleDiscovery && state.connected && state.enabled && <button disabled={busy} onClick={refreshModules} className="text-violet-300 underline">Refresh module/page links</button>}
         <button onClick={onSourcesChanged} className="text-violet-300 underline">Refresh available sources</button>
       </div>
       {state.error && <p className="mt-2 text-xs text-amber-300">{state.error}</p>}

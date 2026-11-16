@@ -8,20 +8,37 @@ import { createHash } from "node:crypto";
 import { getDb } from "./db";
 import { isMysqlConfigured, prisma } from "./prisma";
 import type { RetrievedChunk } from "./rag";
+import type { StudyWebCitation, StudyResearchSnapshot, StudyLesson, StudyAnswerDepth } from "./study-research-contract";
 
-export interface StudySource { id: string; name: string; hash: string; assignmentLink?: { page: number; excerpt: string }; }
+export interface StudySource { id: string; name: string; hash: string; assignmentLink?: { page: number; excerpt: string; origin?: "assignment_link" | "module_context" }; }
 export interface StudyCitation { documentId: string; name: string; hash: string; page: number; }
-export interface StudyMessage { id?: string; createdAt?: string; replyToId?: string; interaction?: { action: "question" | "explain" | "example"; sourceVersions: { id: string; hash: string }[] }; role: "user" | "assistant"; content: string; citations?: StudyCitation[]; usage?: { inputTokens: number; outputTokens: number }; provider?: string; model?: string; status?: "supported" | "insufficient" | "conflicting"; sourceIds?: string[]; saved?: boolean; unavailable?: boolean; topic?: string; retrieval?: { mode:string; inputTokens:number }; }
+export interface StudyMessage { calculations?: import("./study-calculation").StudyCalculation[]; id?: string; createdAt?: string; replyToId?: string; interaction?: { action: "question" | "explain" | "example"; sourceVersions: { id: string; hash: string }[] }; role: "user" | "assistant"; content: string; citations?: StudyCitation[]; webCitations?: StudyWebCitation[]; lesson?: StudyLesson; answerDepth?: StudyAnswerDepth; researchMode?: "calculation" | "web" | "cached" | "class" | "course_requirement" | "unavailable"; researchSnapshot?: StudyResearchSnapshot; assignmentEvidence?: {quote:string;revision:string}[]; assignmentRevision?: string; usage?: { inputTokens: number; outputTokens: number }; provider?: string; model?: string; status?: "supported" | "insufficient" | "conflicting"; sourceIds?: string[]; saved?: boolean; unavailable?: boolean; topic?: string; retrieval?: { mode:string; inputTokens:number }; }
 export interface StudyState { revision: number; sourceIds: string[]; messages: StudyMessage[]; }
-export interface StudyContext { assignment: AcademicAssignmentContext; sources: StudySource[]; state: StudyState; suggestions?: StudySuggestion[]; preparation?: StudyPreparation; }
+export interface StudyContext { assignment: AcademicAssignmentContext; sources: StudySource[]; state: StudyState; suggestions?: StudySuggestion[]; preparation?: StudyPreparation; research?: { enabled:boolean;webAvailable:boolean }; }
 export type StudyChunk = RetrievedChunk & { page: number; hash: string };
 const emptyState = (): StudyState => ({ revision: 0, sourceIds: [], messages: [] });
+
+/** Owned course projection for the existing ephemeral dashboard study panel.
+ * No synthetic assignment, conversation or learning event is created. */
+export async function studyCourseResearchContext(userId: string, courseId?: string) {
+  if (!courseId) return { assignment: null, sources: [] as StudySource[], state: { messages: [] as StudyMessage[] }, courseName: "" };
+  if (isMysqlConfigured()) {
+    const course = await prisma.course.findFirst({ where: { id: courseId, userId, isHidden: false }, select: { name: true } });
+    if (!course) return null;
+    const documents = await prisma.document.findMany({ where: { ...await studyDocumentScope(userId, courseId), storedPath: { not: null }, chunks: { some: { pageNumber: { not: null } } } }, select: { id: true, fileName: true, fileHash: true }, orderBy: { fileName: "asc" }, take: 40 });
+    return { assignment: null, sources: documents.map(document => ({ id: document.id, name: document.fileName, hash: document.fileHash })), state: { messages: [] as StudyMessage[] }, courseName: course.name };
+  }
+  const db = getDb(), course = db.prepare("SELECT name FROM courses WHERE id=? AND user_id=? AND is_hidden=0").get(courseId, userId) as {name:string} | undefined;
+  if (!course) return null;
+  const sources = db.prepare(`SELECT d.id,d.file_name AS name,d.file_hash AS hash FROM documents d WHERE d.user_id=? AND d.course_id=? AND ${STUDY_DOCUMENT_SQL} AND d.stored_path IS NOT NULL AND EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id=d.id AND c.page_number>0) ORDER BY d.file_name LIMIT 40`).all(userId, courseId) as StudySource[];
+  return { assignment: null, sources, state: { messages: [] as StudyMessage[] }, courseName: course.name };
+}
 function conversationId(userId: string, assignmentId: string) { return createHash("sha256").update(JSON.stringify([userId, assignmentId])).digest("hex"); }
 
 export async function studyContext(userId: string, assignmentId: string): Promise<StudyContext | null> {
   const assignment = await academicAssignmentContext(userId, assignmentId);
   if (!assignment) return null;
-  const linked = (await linkedAssignmentSources(userId, assignmentId)).map(({ page, excerpt, ...source }) => ({ ...source, assignmentLink: { page, excerpt } }));
+  const linked = (await linkedAssignmentSources(userId, assignmentId)).map(({ page, excerpt, origin, ...source }) => ({ ...source, assignmentLink: { page, excerpt, origin } }));
   const withLinks = (sources: StudySource[]): StudySource[] => [...linked, ...sources.filter(source => !linked.some(link => link.id === source.id))].slice(0, 100);
   if (isMysqlConfigured()) {
     const saved = await prisma.studyConversation.findUnique({ where: { userId_assignmentId: { userId, assignmentId } } });
@@ -67,12 +84,15 @@ export async function saveStudyState(userId: string, context: StudyContext, next
 /** Saved teaching must not expose material that is no longer accessible. Keep
  * raw storage intact; only the response projection is redacted. */
 export function publicStudyContext(context: StudyContext): StudyContext {
-  return { ...context, state: { ...context.state, messages: publicStudyMessages(context.state.messages,context.sources) } };
+  return { ...context, state: { ...context.state, messages: publicStudyMessages(context.state.messages,context.sources,context.assignment.revision) } };
 }
 
-export function publicStudyMessages(messages: StudyMessage[], sources: Pick<StudySource,"id" | "hash">[]): StudyMessage[] {
+export function publicStudyMessages(messages: StudyMessage[], sources: Pick<StudySource,"id" | "hash">[], assignmentRevision?: string): StudyMessage[] {
   return messages.map(message => {
-    if (message.role !== "assistant" || !message.citations?.some(c => !sources.some(s => s.id === c.documentId && s.hash === c.hash))) return message;
+    const visible = { ...message }; delete visible.researchSnapshot;
+    if (message.role !== "assistant") return visible;
+    if (assignmentRevision && message.assignmentRevision && assignmentRevision !== message.assignmentRevision) return { id: message.id, createdAt: message.createdAt, role: "assistant", content: "This answer used assignment context that has changed. Review the current instructions and ask again.", citations: [], saved: message.saved, unavailable: true };
+    if (!message.citations?.some(c => !sources.some(s => s.id === c.documentId && s.hash === c.hash))) return visible;
     return { id: message.id, createdAt: message.createdAt, role: "assistant", content: "This answer used a source that is no longer available. Select current material and ask again.", citations: [], saved: message.saved, unavailable: true };
   });
 }
