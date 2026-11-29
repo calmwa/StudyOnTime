@@ -1,24 +1,18 @@
 name: Checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
-  verify:
+  code-and-sqlite:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: test-only-password
-          MYSQL_DATABASE: academic_copilot_test
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd="mysqladmin ping -ptest-only-password"
-          --health-interval=10s --health-timeout=5s --health-retries=10
-    env:
-      DATABASE_URL: mysql://root:test-only-password@127.0.0.1:3306/academic_copilot_test
-      AUTH_SESSION_SECRET: ci-session-secret-only-not-for-production
-      ENCRYPTION_SECRET: ci-encryption-secret-only-not-for-production
-      STORAGE_PROVIDER: local
-      RUN_MYSQL_TESTS: '1'
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,10 +20,41 @@ jobs:
           node-version-file: '.nvmrc'
           cache: npm
       - run: npm ci
-      - run: npm run db:deploy
-      - run: npm run lint
-      - run: npm test
-      - run: npm run test:integration
-      - run: npm run build
+      - run: npm run check:ci
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:ci:build
+  disposable-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:legacy:mysql
+      - run: npm run check:canvas:mysql
+      - run: npm run check:study:mysql
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser:local
+      - run: npm run check:ci:browser
+      - run: npm run check:ci:release-off

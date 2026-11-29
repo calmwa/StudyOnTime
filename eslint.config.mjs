@@ -9,5 +9,5 @@ export default defineConfig([
     "react-hooks/purity": "warn",
     "react-hooks/set-state-in-effect": "warn",
   } },
-  globalIgnores([".local-test/**", "test-results/**", "playwright-report/**", ".next/**", ".next-local-demo/**", ".next-local-browser/**", "out/**", "build/**", "next-env.d.ts", "uploads/**", ".mysql-data/**"]),
+  globalIgnores([".local-test/**", "studyontime/**", "test-results/**", "playwright-report/**", ".next/**", ".next-local-demo/**", ".next-local-browser/**", "out/**", "build/**", "next-env.d.ts", "uploads/**", ".mysql-data/**"]),
 ]);

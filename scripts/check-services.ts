@@ -12,7 +12,7 @@ async function main() {
     console.log("Storage: hosted S3/R2 configuration is missing."); failures++;
   } else {
     const user = `service-check-${randomUUID()}`, document = randomUUID();
-    const bytes = Buffer.from("StudyOnTime disposable storage verification.");
+    const bytes = Buffer.from("Academic Copilot disposable storage verification.");
     let storedPath: string | undefined;
     let stage = "upload";
     try {

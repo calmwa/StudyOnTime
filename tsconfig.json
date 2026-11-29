@@ -38,9 +38,28 @@
     ".next-local-browser/types/**/*.ts",
     ".next-local-browser/dev/types/**/*.ts",
     ".next-local-demo/types/**/*.ts",
-    ".next-local-demo/dev/types/**/*.ts"
+    ".next-local-demo/dev/types/**/*.ts",
+    ".next-local-browser-3124/types/**/*.ts",
+    ".next-local-browser-3124/dev/types/**/*.ts",
+    ".next-local-browser-3151/types/**/*.ts",
+    ".next-local-browser-3151/dev/types/**/*.ts",
+    ".next-local-browser-3152/types/**/*.ts",
+    ".next-local-browser-3152/dev/types/**/*.ts",
+    ".next-local-browser-3153/types/**/*.ts",
+    ".next-local-browser-3153/dev/types/**/*.ts",
+    ".next-local-browser-3154/types/**/*.ts",
+    ".next-local-browser-3154/dev/types/**/*.ts",
+    ".next-local-browser-3155/types/**/*.ts",
+    ".next-local-browser-3155/dev/types/**/*.ts",
+    ".next-local-browser-3156/types/**/*.ts",
+    ".next-local-browser-3156/dev/types/**/*.ts",
+    ".next-local-browser-3157/types/**/*.ts",
+    ".next-local-browser-3157/dev/types/**/*.ts",
+    ".next-local-browser-3158/types/**/*.ts",
+    ".next-local-browser-3158/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "studyontime"
   ]
 }

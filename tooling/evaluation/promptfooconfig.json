@@ -1,0 +1,49 @@
+{
+  "description": "Synthetic contract acceptance only; no live model or educational-quality claim",
+  "prompts": [
+    "{{caseId}}"
+  ],
+  "providers": [
+    "file://contract-provider.cjs"
+  ],
+  "defaultTest": {
+    "assert": [
+      {
+        "type": "javascript",
+        "value": "JSON.parse(output).passed === true && JSON.parse(output).humanReviewedTeaching === false && JSON.parse(output).modelTokenUsage === null"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "vars": {
+        "caseId": "valid-citations"
+      }
+    },
+    {
+      "vars": {
+        "caseId": "invented-citation"
+      }
+    },
+    {
+      "vars": {
+        "caseId": "wrong-arithmetic"
+      }
+    },
+    {
+      "vars": {
+        "caseId": "unsupported-requirement"
+      }
+    },
+    {
+      "vars": {
+        "caseId": "private-search"
+      }
+    },
+    {
+      "vars": {
+        "caseId": "explicit-memory"
+      }
+    }
+  ]
+}
