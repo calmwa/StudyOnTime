@@ -1,6 +1,6 @@
-# StudyOnTime deployment overview
+# Canvas CoursePilot production deployment
 
-This page summarizes the hosted configuration. Follow the deployment platform's current documentation for account-specific setup and deployment steps.
+For the complete ordered setup, follow [the Vercel launch guide](./VERCEL-LAUNCH.md).
 
 Import the GitHub repository into Vercel as a Next.js project. The repository already specifies `npm ci` and `npm run build`. Select Node.js 22 to match package.json.
 
