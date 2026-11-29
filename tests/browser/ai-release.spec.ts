@@ -18,6 +18,11 @@ test("Study Buddy is hidden while unavailable AI preserves original policies and
   await expect(page.getByRole("link", { name: "Study this assignment" })).toHaveCount(0);
   expect((await request.get("/study?assignment=example")).status()).toBe(404);
   expect((await request.get("/api/study/workspace?assignment=example")).status()).toBe(404);
+  expect((await request.post("/api/study/memory", { data: { action: "inspect", courseId: "example", selectedSources: [] } })).status()).toBe(404);
+  expect((await request.get("/api/study/preferences")).status()).toBe(404);
+  expect((await request.get("/api/study/academic-evidence?assignmentId=example")).status()).toBe(404);
+  expect((await request.post("/api/study/academic-evidence",{data:{}})).status()).toBe(404);
+  expect((await request.post("/api/knowledge-mirror/practice/attempt",{data:{}})).status()).toBe(404);
   expect((await request.get("/knowledge-mirror/review")).status()).toBe(404);
   expect((await request.get("/knowledge-mirror?courseId=example")).status()).toBe(404);
   expect((await request.get("/api/knowledge-mirror/handoff?assignmentId=example&conceptId=example")).status()).toBe(404);

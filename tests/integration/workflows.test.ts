@@ -1,13 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { loadEnvConfig } from "@next/env";
-loadEnvConfig(process.cwd());
 
 // Explicit opt-in: these tests create and delete only disposable test tenants.
 const enabled = process.env.RUN_MYSQL_TESTS === "1";
 test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, and jobs", { skip: !enabled }, async () => {
-  process.env.CANVAS_ALLOWED_HOSTS = "canvas.example.edu";
+  let disposable = false;
+  try {
+    const database = new URL(process.env.DATABASE_URL || "");
+    disposable = database.protocol === "mysql:" && database.hostname === "127.0.0.1" && database.pathname === "/study_budget_test";
+  } catch { /* Fixed guidance below never logs connection credentials. */ }
+  assert.ok(disposable, "Legacy MySQL checks require the disposable loopback /study_budget_test database; use check:legacy:mysql");
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    NODE_ENV: "test", AUTH_DEV_USER_ID: "", LOCAL_DEV_MODE: "", CANVAS_ALLOWED_HOSTS: "canvas.example.edu",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "", CLERK_SECRET_KEY: "", CLERK_JWT_KEY: "",
+    AUTH_SESSION_SECRET: "legacy-mysql-fixture-session-secret-longer-than-32",
+    ENCRYPTION_SECRET: "legacy-mysql-fixture-encryption-secret-longer-than-32",
+    JOB_WORKER_SECRET: "legacy-mysql-fixture-worker-secret-longer-than-32", CRON_SECRET: "", BACKGROUND_SYNC_ENABLED: "false",
+    STORAGE_PROVIDER: "local", S3_ENDPOINT: "", S3_BUCKET: "", S3_ACCESS_KEY_ID: "", S3_SECRET_ACCESS_KEY: "",
+    AI_PROVIDER: "ollama", OLLAMA_BASE_URL: "http://127.0.0.1:1", OLLAMA_MODEL: "legacy-fixture",
+    OPENAI_API_KEY: "", GEMINI_API_KEY: "", UPSTASH_VECTOR_REST_URL: "", UPSTASH_VECTOR_REST_TOKEN: "",
+    NEXT_PUBLIC_STUDY_BUDDY_ENABLED: "true", KNOWLEDGE_MIRROR_ENABLED: "false", STUDY_WEB_RESEARCH_ENABLED: "false",
+    STUDY_IMPORTS_ENABLED: "false", STUDY_SEMANTIC_ENABLED: "false", STUDY_COST_CONTROLS_ENABLED: "false",
+    INNGEST_DEV: "1", INNGEST_EVENT_KEY: "", INNGEST_SIGNING_KEY: "",
+  });
   const { prisma, ensurePrismaTenantUser } = await import("../../lib/prisma");
   const { createSessionToken } = await import("../../lib/auth");
   const { getDb } = await import("../../lib/db");
@@ -118,9 +135,15 @@ test("MySQL workflows, empty onboarding, isolation, storage, export, deletion, a
     assert.equal((await ok(await courses.GET(req(a)))).courses.length, 0);
   } finally {
     globalThis.fetch = nativeFetch;
-    const { deleteStoredDocument } = await import("../../lib/storage");
-    for (const row of await prisma.document.findMany({ where: { userId: { in: [a, b] } } })) if (row.storedPath) await deleteStoredDocument(row.userId, row.storedPath);
-    await prisma.user.deleteMany({ where: { id: { in: [a, b] } } });
-    await prisma.$disconnect();
+    try {
+      const { deleteStoredDocument } = await import("../../lib/storage");
+      for (const row of await prisma.document.findMany({ where: { userId: { in: [a, b] } } })) if (row.storedPath) await deleteStoredDocument(row.userId, row.storedPath);
+      await prisma.user.deleteMany({ where: { id: { in: [a, b] } } });
+    } finally {
+      try { await prisma.$disconnect(); } finally {
+        for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
+        Object.assign(process.env, previous);
+      }
+    }
   }
 });

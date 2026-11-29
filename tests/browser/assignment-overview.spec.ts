@@ -29,8 +29,20 @@ test("timeline opens overdue zero-point work and shows source requirements", asy
 
 
 test("semester workload cards open the same assignment overview", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-29T12:00:00Z"));
+  await page.route("**/api/courses", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const course of body.courses) {
+      for (const assignment of course.assignments) assignment.due_at = "2026-12-01T12:00:00Z";
+      for (const category of course.categories || []) for (const assignment of category.assignments) assignment.due_at = "2026-12-01T12:00:00Z";
+    }
+    await route.fulfill({ response, json: body });
+  });
   await page.goto("/");
-  await page.getByTestId("semester-workload-heatmap").locator('button[aria-current="date"]').click();
+  const heatmap = page.getByTestId("semester-workload-heatmap");
+  await expect(heatmap.locator('button[aria-current="date"]')).toHaveAccessibleName(/0 scheduled deliverables/);
+  await heatmap.getByRole("button", { name: /^Week \d+, (?:passed|current|upcoming), [1-9]\d* scheduled deliverable/ }).first().click();
   const card = page.getByTestId("semester-workload-assignment-card").first().getByRole("button");
   await expect(card).toBeVisible();
   await card.click();

@@ -7,8 +7,10 @@ const chunks = [
   {id:"load",document_id:"lecture-1",content:"Begin beam analysis with a free body diagram showing loads and supports.",score:0},
 ];
 test("assignment context helps broad questions while explicit topic changes exclude previous topics", () => {
-  const query=studyRetrievalQuery("How should I start?","Calculate maximum bending stress.");
-  assert.equal(retrieveStudyPassages(chunks,query)[0].id,"beam");
+  for (const question of ["How should I start?", "Help me with my homework"]) {
+    const query=studyRetrievalQuery(question,"Calculate maximum bending stress.");
+    assert.equal(retrieveStudyPassages(chunks,query)[0]?.id,"beam",question);
+  }
   const changed=studyRetrievalQuery("Explain thermal expansion","Beam analysis","Which equation gives bending stress?");
   assert.doesNotMatch(changed,/bending/);
   assert.deepEqual(retrieveStudyPassages(chunks,changed).map(c=>c.id),["thermal"]);

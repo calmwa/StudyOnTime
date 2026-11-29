@@ -26,3 +26,11 @@ test("insufficient evidence abstains and conflicting answers require separate ve
   assert.deepEqual(conflict.sourceNumbers,[3,1]); assert.match(conflict.content,/two page report.” \[Source 1\]/);
   assert.match(conflict.content,/three page report.” \[Source 2\]/);
 });
+
+test("class-only answers reject incorrect declared arithmetic even with a valid quotation", () => {
+  const passages = ["Use consistent units for moment and inertia."];
+  const answer = { status: "supported", explanation: "A hypothetical division example.", evidence: [{ source: 1, quote: passages[0] }], calculations: [{ expression: "2.5 / 0.000008", result: "312500", units: "", meaning: "Hypothetical division" }] };
+  assert.throws(() => parseStudyAnswer(JSON.stringify({ ...answer, calculations: [{ ...answer.calculations[0], result: "312500000" }] }), passages));
+  assert.deepEqual(parseStudyAnswer(JSON.stringify(answer), passages).calculations, answer.calculations);
+  assert.throws(() => parseStudyAnswer(JSON.stringify({ ...answer, calculations: [{ ...answer.calculations[0], expression: "process.env", result: "0" }] }), passages));
+});

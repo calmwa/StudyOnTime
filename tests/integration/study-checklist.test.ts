@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+
+test("checklists preserve provenance, preview capacity and atomically confirm once across both databases", { timeout: 60000 }, async () => {
+  const previous = { ...process.env }, mysql = process.env.RUN_STUDY_MYSQL_TESTS === "1", directory = await mkdtemp(path.join(tmpdir(), "study-checklist-"));
+  if (mysql) { const url = new URL(process.env.DATABASE_URL!); assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.pathname, "/study_budget_test"); }
+  else Object.assign(process.env, { NODE_ENV: "test", DATABASE_URL: "", SQLITE_PATH: path.join(directory, "db.sqlite") });
+  Object.assign(process.env, { NEXT_PUBLIC_STUDY_BUDDY_ENABLED: "true", AUTH_DEV_USER_ID: "", AUTH_SESSION_SECRET: "checklist-fixture-secret-longer-than-thirty-two-characters" });
+  const { getDb, ensureTenantUser } = await import("../../lib/db"), { prisma, ensurePrismaTenantUser } = await import("../../lib/prisma");
+  const { knowledgeWrite, knowledgeQuery } = await import("../../lib/knowledge-mirror-store");
+  const { createSessionToken } = await import("../../lib/auth");
+  const route = await import("../../app/api/study/checklist/route");
+  const request = (body?: unknown, user = "checklist-owner", origin?: string) => new Request("http://localhost/api/study/checklist?assignment=checklist-assignment", { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${createSessionToken({ userId: user })}`, "Content-Type": "application/json", ...(origin ? { origin } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  let revision = 0;
+  const send = async (body: Record<string, unknown>) => { const response = await route.POST(request({ assignment: "checklist-assignment", revision, ...body })); const data = await response.json(); if (response.ok && !data.preview) revision = data.revision; return { response, data }; };
+  const countTasks = async () => Number((await knowledgeQuery<{ n: number }>("SELECT COUNT(*) AS n FROM study_tasks WHERE user_id='checklist-owner'"))[0].n);
+  try {
+    for (const user of ["checklist-owner", "checklist-other"]) if (mysql) await ensurePrismaTenantUser(user); else ensureTenantUser(user);
+    await knowledgeWrite("INSERT INTO courses(id,user_id,code,name) VALUES ('checklist-course','checklist-owner','TEST','Fictional course')");
+    await knowledgeWrite("INSERT INTO assignments(id,user_id,course_id,name,description) VALUES ('checklist-assignment','checklist-owner','checklist-course','Fictional assignment','Submit a written comparison of both algorithms.')");
+    if (mysql) await prisma.userSettings.update({ where: { userId: "checklist-owner" }, data: { schedulerPrefsJson: JSON.stringify({ max_hours_per_day: 1 }) } });
+    else await knowledgeWrite("INSERT INTO user_settings(user_id,scheduler_prefs_json) VALUES ('checklist-owner',?)", [JSON.stringify({ max_hours_per_day: 1 })]);
+    assert.equal((await route.GET(request(undefined, "checklist-other"))).status, 404);
+    assert.equal((await route.POST(request({ assignment: "checklist-assignment", revision: 0, action: "add", title: "Leak" }, "checklist-owner", "https://foreign.example"))).status, 403);
+    assert.equal((await send({ action: "add", title: "Fake requirement", origin: "assignment", quote: "Not in the instructions" })).response.status, 400);
+    assert.equal((await send({ action: "add", title: "Review algorithms", blocks: "invalid" })).response.status, 400);
+    const added = await send({ action: "add", title: "Compare algorithms", origin: "assignment", quote: "Submit a written comparison of both algorithms." });
+    assert.equal(added.response.status, 200); const step = added.data.items[0]; assert.equal(step.origin, "assignment");
+    const today = new Date().toISOString().slice(0, 10), blocks = [{ itemId: step.id, date: today, minutes: 30 }];
+    assert.equal((await send({ action: "preview", blocks: [{ ...blocks[0], date: "2026-02-30" }] })).response.status, 400);
+    let preview = await send({ action: "preview", blocks }); assert.equal(preview.response.status, 200); assert.equal(await countTasks(), 0, "preview cannot schedule work");
+    const oldRevision = revision, requestId = randomUUID(), previewToken = preview.data.preview.token;
+    const confirm = { assignment: "checklist-assignment", revision: oldRevision, action: "confirm", blocks, requestId, previewToken };
+    const results = await Promise.all([route.POST(request(confirm)), route.POST(request(confirm))]);
+    assert.deepEqual(results.map(result => result.status), [200, 200]); assert.equal(await countTasks(), 1);
+    const replay = await route.POST(request(confirm)); assert.equal(replay.status, 200); assert.equal((await replay.json()).replay, true);
+    assert.equal((await route.POST(request({ ...confirm, blocks: [{ ...blocks[0], minutes: 15 }] }))).status, 409);
+    const current = await (await route.GET(request())).json(); revision = current.revision;
+    assert.equal(current.items[0].taskIds.length, 1); assert.equal(current.tasks[0].plannedMinutes, 30);
+    assert.equal((await send({ action: "preview", blocks: [{ ...blocks[0], minutes: 45 }] })).response.status, 409, "capacity includes existing account workload");
+    preview = await send({ action: "preview", blocks }); assert.equal(preview.response.status, 200);
+    await knowledgeWrite("INSERT INTO study_tasks(id,user_id,course_id,assignment_id,title,scheduled_date,planned_minutes) VALUES ('checklist-conflict','checklist-owner','checklist-course','checklist-assignment','Other work',?,10)", [today]);
+    assert.equal((await send({ action: "confirm", blocks, requestId: randomUUID(), previewToken: preview.data.preview.token })).response.status, 409);
+    assert.equal(await countTasks(), 2);
+    await knowledgeWrite("UPDATE assignments SET description='Changed instructions: submit a diagram.' WHERE id='checklist-assignment'");
+    assert.equal((await (await route.GET(request())).json()).items[0].stale, true);
+    assert.equal((await send({ action: "preview", blocks })).response.status, 409);
+    assert.equal((await send({ action: "update", itemId: step.id, quote: "Changed instructions: submit a diagram.", title: "Draw diagram" })).response.status, 200);
+    assert.equal((await send({ action: "update", itemId: step.id, done: true })).response.status, 200);
+    assert.equal((await (await route.GET(request())).json()).tasks[0].isCompleted, false, "checklist and scheduled-task completion are distinct");
+    assert.equal((await send({ action: "remove", itemId: step.id })).response.status, 200); assert.equal(await countTasks(), 2);
+    await knowledgeWrite("INSERT INTO assignments(id,user_id,course_id,name,description) VALUES ('checklist-second','checklist-owner','checklist-course','Other assignment','Review another method.')");
+    let second = await route.POST(request({assignment:"checklist-second",revision:0,action:"add",title:"Other method"}));
+    assert.equal(second.status,200); const secondStep=(await second.json()).items[0];
+    const nextDate=new Date(Date.now()+86400000).toISOString().slice(0,10),secondBlocks=[{itemId:secondStep.id,date:nextDate,minutes:15}];
+    second = await route.POST(request({assignment:"checklist-second",revision:1,action:"preview",blocks:secondBlocks}));
+    assert.equal(second.status,200); const secondToken=(await second.json()).preview.token;
+    second=await route.POST(request({assignment:"checklist-second",revision:1,action:"confirm",blocks:secondBlocks,requestId,previewToken:secondToken}));
+    assert.equal(second.status,200); assert.equal(await countTasks(),3,"confirmation identities are scoped to their assignment");
+    const exported = await (await import("../../app/api/account/export/route")).GET(request());
+    assert.equal(exported.status, 200); assert.equal((await exported.json()).studyChecklists.length, 2);
+    process.env.STUDY_OPERATOR_USER_ID = "checklist-owner";
+    const operations = await import("../../app/api/ops/study/route");
+    assert.equal((await operations.GET(request(undefined,"checklist-other"))).status,403);
+    const health = await operations.GET(request()); assert.equal(health.status,200);
+    const report = await health.json(); assert.equal(report.healthy,true); assert.equal(report.scope,"operator-account");
+    assert.doesNotMatch(JSON.stringify(report), /Changed instructions|Draw diagram|scheduler_prefs_json|checklist-fixture-secret/);
+    process.env.NEXT_PUBLIC_STUDY_BUDDY_ENABLED = "false"; assert.equal((await route.GET(request())).status, 404);
+    await knowledgeWrite("DELETE FROM assignments WHERE id IN ('checklist-assignment','checklist-second')");
+    assert.equal(Number((await knowledgeQuery<{ n: number }>("SELECT COUNT(*) AS n FROM study_checklists WHERE user_id='checklist-owner'"))[0].n), 0);
+  } finally {
+    if (mysql) { await prisma.user.deleteMany({ where: { id: { in: ["checklist-owner", "checklist-other"] } } }); await prisma.$disconnect(); }
+    else getDb().close();
+    await rm(directory, { recursive: true, force: true }); for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous);
+  }
+});

@@ -33,6 +33,9 @@ test("realistic gradebook handles long codes, excused work, zero-point items and
   await expect(page.locator("#courses")).toContainText("0%");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.getByText("Realistic gradebook fixture", { exact: true }).click();
+  const simulator = page.getByRole("button", { name: /Grade Simulator/ });
+  await simulator.click();
+  await expect(simulator).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("slider", { name: "Simulated score for Excused practice" })).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "Simulated score for Zero point task" })).toHaveCount(0);
   await expect(page.getByText("Excused", { exact: true })).toBeVisible();

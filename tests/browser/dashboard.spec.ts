@@ -152,7 +152,7 @@ test("recommended focus sessions are saved as real study tasks", async ({ page, 
 test("study tools generate an offline quiz grounded in demo material", async ({ page }) => {
   await openDashboard(page);
   await page.getByRole("button", { name: "Open Study Buddy", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Grounded Study Buddy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Study Buddy", exact: true })).toBeVisible();
   await page.getByLabel("Study course", { exact: true }).selectOption({ index: 1 });
   await page.getByRole("button", { name: "Generate practice quiz", exact: true }).click();
   await expect(page.getByText("AI is unavailable. Practice with these source passages.", { exact: true })).toBeVisible();

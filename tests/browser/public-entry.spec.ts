@@ -60,13 +60,25 @@ for (const mobile of [false, true]) {
     await expect(page.getByRole("button", { name: "View study plan: Practice in the preview", exact: true })).toBeVisible();
     await page.getByRole("region", { name: "Sample courses" }).getByText("Data Structures", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Late work policy" })).toContainText("Fictional syllabus example");
+    const simulator = page.getByRole("button", { name: /Grade Simulator/ });
+    await simulator.click();
+    await expect(simulator).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("slider").first().focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Could not save that simulated score. Please try again.")).toHaveCount(0);
     await page.getByRole("button", { name: "Close course details" }).click();
-    await page.getByTestId("semester-workload-heatmap").locator('button[aria-current="date"]').click();
     const weekly = page.getByTestId("semester-workload-assignment-strip");
-    await weekly.getByRole("checkbox", { name: "Mark complete: Build a search index", exact: true }).click();
+    const completion = weekly.getByRole("checkbox", { name: "Mark complete: Build a search index", exact: true });
+    const weeks = page.getByTestId("semester-workload-heatmap").getByRole("button");
+    // The upcoming sample assignment may be in the next week, especially on
+    // Sunday. Navigate the actual calendar rather than assuming today's week.
+    for (const week of await weeks.all()) {
+      await week.click();
+      await expect(week).toHaveAttribute("aria-expanded", "true");
+      if (await completion.count()) break;
+    }
+    await expect(completion).toBeVisible();
+    await completion.click();
     await expect(weekly.getByRole("checkbox", { name: "Mark incomplete: Build a search index", exact: true })).toBeChecked();
     await weekly.getByRole("checkbox", { name: "Mark incomplete: Build a search index", exact: true }).click();
     await page.getByRole("button", { name: "Collapse deliverables", exact: true }).click();
