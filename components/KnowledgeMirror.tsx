@@ -1,10 +1,12 @@
 "use client";
 import { KnowledgeRelationshipFeedback } from "./KnowledgeRelationshipFeedback";
 import { KnowledgeDifficultyControls } from "./KnowledgeDifficultyControls";
+import { KnowledgeProfilePanel } from "./KnowledgeProfilePanel";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { knowledgeGraph } from "@/lib/knowledge-mirror-store";
-type Graph = Awaited<ReturnType<typeof knowledgeGraph>>;
+import type { KnowledgeProfile } from "@/lib/knowledge-mirror-profile";
+type Graph = Awaited<ReturnType<typeof knowledgeGraph>> & { profile?: KnowledgeProfile };
 type Course = { id: string; code: string; name: string; assignments: { id: string; name: string }[] };
 const labels: Record<string, string> = { not_assessed: "Not assessed", introduced: "Interaction recorded", practicing: "Practice recorded", demonstrated: "Verified assessment recorded", developing: "Assessment needs review" };
 const eventLabels: Record<string, string> = { material_available: "Course material available", asked: "Question asked", explanation_requested: "Explanation or example requested", encountered: "Explicit view recorded", practice_completed: "Practice completed", assessed_correct: "Correct assessment", assessed_incorrect: "Incorrect assessment", self_report_struggling: "Student reported difficulty", self_report_resolved: "Student cleared difficulty report" };
@@ -35,6 +37,8 @@ function CourseGraph({ course, initialAssignmentId }: { course: Course; initialA
   const [graph, setGraph] = useState<Graph | null>(null), [error, setError] = useState(""), [refresh, setRefresh] = useState(0), [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(""), [search, setSearch] = useState(""), [view, setView] = useState("list"), [page, setPage] = useState(0);
   const [assignmentId, setAssignmentId] = useState(course.assignments.some(assignment => assignment.id === initialAssignmentId) ? initialAssignmentId : "");
+  const detailsRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (selectedId) detailsRef.current?.focus(); }, [selectedId]);
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/knowledge-mirror/graph?${new URLSearchParams({ courseId: course.id })}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
@@ -54,6 +58,7 @@ function CourseGraph({ course, initialAssignmentId }: { course: Course; initialA
     {loading && <p role="status">Loading concepts…</p>}
     {error && <p role="alert">{error}. Refresh to try again.</p>}
     {graph && <>
+      {graph.profile ? <KnowledgeProfilePanel key={refresh} profile={graph.profile} evidence={graph.evidence} onInspect={id => { setSearch(""); setSelectedId(id); }} /> : <p role="status">Practice summary unavailable. Refresh to try again.</p>}
       <p className="my-2 text-sm text-gray-400">{graph.coverage}</p>
       {graph.truncated && <p role="status" className="my-2 text-amber-200">Partial graph: the course exceeds the current display or history limits.</p>}
       {!graph.nodes.length ? <p role="status">No source-backed concepts are available yet. Enable extraction in an assignment’s Sources panel or check material preparation.</p> : <>
@@ -75,7 +80,7 @@ function CourseGraph({ course, initialAssignmentId }: { course: Course; initialA
         {!nodes.length && <p role="status">No concepts match your search.</p>}
         <div className="flex gap-3"><button className={button} disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous concepts</button><button className={button} disabled={(page + 1) * 40 >= nodes.length} onClick={() => setPage(value => value + 1)}>Next concepts</button></div>
       </>}
-      {selected && <section aria-label="Concept details" className="my-6 rounded-xl border border-violet-400 p-4 space-y-3">
+      {selected && <section ref={detailsRef} tabIndex={-1} aria-label="Concept details" className="my-6 rounded-xl border border-violet-400 p-4 space-y-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
         <h2 className="text-xl font-semibold break-words">{selected.name}</h2><p>{selected.progress.reason}</p>
         <h3 className="font-semibold">Source evidence</h3>
         {graph.evidence.filter(item => item.conceptId === selected.id).map(item => <blockquote key={item.id} className="border-l-2 border-violet-400 pl-3 break-words"><p className="text-xs text-gray-400">{item.documentName} · PDF page {item.page}</p><p>{item.quote}</p><a className="text-blue-300 underline" href={`${item.sourceUrl}#page=${item.page}`} target="_blank" rel="noreferrer">Open PDF page {item.page}</a><p className="text-xs text-gray-400">Model confidence: {item.confidence} · Self-reported, uncalibrated</p></blockquote>)}

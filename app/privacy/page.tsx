@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             <p>StudyOnTime collects and processes only the information necessary to provide study scheduling, grade tracking, and AI-assisted review:</p>
             <ul className="list-disc pl-5 space-y-1 text-gray-400">
               <li><strong className="text-gray-200">Account Identity:</strong> Managed securely via Clerk. Verified user identifiers are used solely to anchor tenant isolation in our database.</li>
-              <li><strong className="text-gray-200">Canvas LMS Data:</strong> When you connect your Canvas account, we retrieve active enrolled courses, assignments, due dates, scores, submission status, and announcements using your supplied access token.</li>
+              <li><strong className="text-gray-200">Canvas LMS Data:</strong> When you connect your Canvas account, we retrieve active enrolled courses, assignments, due dates, scores, submission status, and announcements using your supplied access token. Deliberately refreshing assignment feedback also saves a bounded observation of your returned comments and rubric assessment, including source author and edit dates. Its use in tutoring is separately off by default.</li>
               <li><strong className="text-gray-200">Course Materials & Notes:</strong> Syllabi and study notes uploaded for Study Buddy or extracted from Canvas.</li>
             </ul>
           </section>
@@ -57,7 +57,7 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-white">2. Token & Data Security</h2>
             <ul className="list-disc pl-5 space-y-1 text-gray-400">
               <li><strong className="text-gray-200">Encryption at Rest:</strong> Canvas Personal Access Tokens (PATs) are encrypted using AES-256-GCM before storage in our database. Plain-text tokens are never logged or exposed in client responses.</li>
-              <li><strong className="text-gray-200">Private Cloud Storage:</strong> Uploaded original files and study documents are stored in private Cloudflare R2 object storage. No public bucket access is permitted. File downloads are delivered via short-lived signed URLs that expire after 60 seconds.</li>
+              <li><strong className="text-gray-200">Document Storage:</strong> The application supports private cloud storage, including Cloudflare R2 and other S3-compatible services. It checks ownership before serving a document; some downloads use signed links that expire after 60 seconds. The deployed provider, bucket permissions, and retention settings still require verification.</li>
               <li><strong className="text-gray-200">Tenant Isolation:</strong> All database queries, cached data, and storage objects are strictly scoped by the authenticated user ID. Cross-tenant access is rejected by server authorization guards.</li>
             </ul>
           </section>
@@ -65,7 +65,10 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-white">3. AI Processing</h2>
             <p>
-              When using Study Buddy or syllabus extraction, document excerpts and user questions are processed through our hosted AI provider (Google Gemini). Prompts and citations are scoped strictly to the current course and user. AI responses are generated in real-time and never used to train global models.
+              AI features can send your question, relevant assignment details, selected course text, and permitted study history to the provider configured for this deployment. Supported providers include OpenAI, Google Gemini, and Ollama. Study context is scoped to the authenticated student and selected course. Optional public web research uses a generalized academic topic.
+            </p>
+            <p>
+              Provider data-use and retention rules depend on the service and account settings. Those settings have not yet been verified for the final deployment. OpenAI response requests disable saved responses where supported; providers may still retain information under their separate safety, security, and legal policies. See <a className="text-emerald-300 underline" href="https://developers.openai.com/api/docs/guides/your-data">OpenAI API data controls</a> and <a className="text-emerald-300 underline" href="https://aistudio.google.com/docs/terms">Gemini API terms</a>.
             </p>
           </section>
 
@@ -75,9 +78,9 @@ export default function PrivacyPage() {
               You maintain full control over your academic data:
             </p>
             <ul className="list-disc pl-5 space-y-1 text-gray-400">
-              <li><strong className="text-gray-200">Export:</strong> You can download a complete JSON export of your courses, assignments, study tasks, announcements, and notes at any time from Settings.</li>
-              <li><strong className="text-gray-200">Self-Service Deletion:</strong> You can delete all your application records from the Settings modal by confirming deletion. Deletion permanently removes all active course records, assignments, schedule tasks, announcements, uploaded documents, document chunks, stored storage originals, and encrypted Canvas tokens from our active databases and storage buckets.</li>
-              <li><strong className="text-gray-200">Identity Account:</strong> Deleting application data removes your academic records and stored files. Your authentication account (managed via Clerk) remains available unless also deleted through your account management settings.</li>
+              <li><strong className="text-gray-200">Export:</strong> Settings provides a JSON export of your available academic and study data. Some sections are bounded or exclude unavailable source evidence.</li>
+              <li><strong className="text-gray-200">Application Data Deletion:</strong> Confirming deletion in Settings withdraws study-material access, attempts to remove referenced original files and vector data, then deletes your application records and encrypted Canvas token. A cleanup failure returns an error, and some steps may already have completed. Cleanup of unreferenced files, service logs, and backups still requires verification; their retention depends on the applicable service settings and policies.</li>
+              <li><strong className="text-gray-200">Identity Account:</strong> Application data deletion is separate from deleting your login. Your authentication account (managed via Clerk) remains available unless also deleted through your account management settings.</li>
             </ul>
           </section>
 

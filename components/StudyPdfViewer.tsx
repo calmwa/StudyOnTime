@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { StudyCitation } from "@/lib/study-workspace";
 
-export function StudyPdfViewer({ citation }: { citation: StudyCitation }) {
+export function StudyPdfViewer({ citation, focusRequest = 0 }: { citation: StudyCitation; focusRequest?: number }) {
+  const preview = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [pageText, setPageText] = useState("");
   const [status, setStatus] = useState("Loading page…");
+  useEffect(() => { preview.current?.focus(); }, [focusRequest]);
   useEffect(() => {
     let cancelled = false;
     let task: { destroy: () => Promise<void> } | undefined;
@@ -35,5 +37,5 @@ export function StudyPdfViewer({ citation }: { citation: StudyCitation }) {
     })().catch(error => { if (!cancelled) setStatus(error instanceof Error ? error.message : "Page unavailable"); });
     return () => { cancelled = true; controller.abort(); void task?.destroy(); };
   }, [citation.documentId, citation.hash, citation.page]);
-  return <div><p className="mb-3 text-sm">{citation.name} · Page {citation.page}</p>{status && <p role="status" className="mb-3 text-sm text-gray-400">{status}</p>}<canvas ref={canvas} role="img" aria-label={`${citation.name}, page ${citation.page}`} className={`w-full rounded bg-white ${status ? "hidden" : ""}`} />{pageText && <details className="mt-3 text-sm"><summary className="cursor-pointer">Page text</summary><p className="mt-2 whitespace-pre-wrap">{pageText}</p></details>}</div>;
+  return <div ref={preview} role="region" aria-label="Source preview" tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><p className="mb-3 text-sm">{citation.name} · Page {citation.page}</p>{status && <p role="status" className="mb-3 text-sm text-gray-400">{status}</p>}<canvas ref={canvas} role="img" aria-label={`${citation.name}, page ${citation.page}`} className={`w-full rounded bg-white ${status ? "hidden" : ""}`} />{pageText && <details className="mt-3 text-sm"><summary className="cursor-pointer">Page text</summary><p className="mt-2 whitespace-pre-wrap">{pageText}</p></details>}</div>;
 }

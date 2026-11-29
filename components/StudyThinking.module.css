@@ -1,0 +1,24 @@
+.thinking {
+  position: relative;
+  overflow: hidden;
+  margin: 1rem 0;
+  border: 1px solid rgba(139, 92, 246, 0.24);
+  border-radius: 0.75rem;
+  background: linear-gradient(120deg, rgba(139, 92, 246, 0.08), var(--background));
+}
+.content { padding: 0.875rem 1rem; }
+.heading { display: flex; align-items: center; gap: 0.5rem; color: #ddd6fe; font-size: 0.8125rem; font-weight: 500; }
+.spark { color: #a78bfa; font-size: 1.1rem; animation: breathe 2.4s ease-in-out infinite; }
+.dots { display: inline-flex; gap: 0.2rem; margin-left: auto; padding-left: 0.25rem; }
+.dots i { width: 0.25rem; height: 0.25rem; border-radius: 50%; background: #a78bfa; animation: drift 1.4s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.16s; }
+.dots i:nth-child(3) { animation-delay: 0.32s; }
+.quip { min-height: 3em; margin-top: 0.5rem; color: #9ca3af; font-size: 0.8125rem; line-height: 1.5; animation: arrive 0.25s ease-out; }
+.shimmer { display: block; height: 2px; background: linear-gradient(90deg, transparent, rgba(167, 139, 250, 0.6), transparent); background-size: 200% 100%; animation: sweep 2.4s linear infinite; }
+@keyframes drift { 0%, 70%, 100% { transform: translateY(0); opacity: 0.4; } 35% { transform: translateY(-3px); opacity: 1; } }
+@keyframes breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .spark, .dots i, .quip, .shimmer { animation: none; }
+}

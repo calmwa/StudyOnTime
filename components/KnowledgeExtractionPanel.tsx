@@ -46,7 +46,8 @@ function ExtractionPage({courseId,sources}:{courseId:string;sources:StudySource[
     {status&&<ul className="space-y-3">{status.documents.map(document=><li key={document.documentId} className="text-sm break-words">
       <p className="font-medium">{sources.find(source=>source.id===document.documentId)?.name}</p><p>{labels[document.status]||"Status unavailable"}</p>
       {document.status==="not_requested"&&document.hasPreviousRun&&<p className="text-xs text-gray-400">A previous extraction exists, but it does not match the current source and settings.</p>}
-      <p className="text-xs text-gray-400">{document.remainingAttempts} attempts remain (maximum 3 per source and extraction configuration).</p>
+      <p className="text-xs text-gray-400">{document.remainingAttempts} attempts remain (maximum 3 for this extraction run).</p>
+      {document.errorCode==="provider_authentication_failed"&&<p className="text-xs text-amber-200">The AI provider connection needs repair. Extraction is paused; your original PDFs remain available.</p>}
       {document.status!=="succeeded"&&document.remainingAttempts===0&&<p className="text-xs text-amber-200">Attempt limit reached. Refreshing or retrying cannot reset it. Original PDFs remain available.</p>}
       {document.canRequest&&<button type="button" disabled={Boolean(busy)} onClick={()=>void request(document.documentId)} className="mt-1 text-violet-200 underline disabled:opacity-50">{busy===document.documentId?"Saving request…":document.status==="not_requested"?`Extract concepts from ${sources.find(source=>source.id===document.documentId)?.name}`:`Retry extraction for ${sources.find(source=>source.id===document.documentId)?.name}`}</button>}
       <KnowledgeCoverageControl key={`${document.documentId}:${sources.find(source=>source.id===document.documentId)?.hash}`} documentId={document.documentId} name={sources.find(source=>source.id===document.documentId)?.name||"Source"}/>
