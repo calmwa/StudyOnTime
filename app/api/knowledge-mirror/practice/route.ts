@@ -2,6 +2,7 @@ import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { knowledgeMirrorUnavailable } from "@/lib/knowledge-mirror-release";
 import { submitKnowledgePractice, knowledgePracticeHistory } from "@/lib/knowledge-mirror-practice";
 import { knowledgeQuery } from "@/lib/knowledge-mirror-store";
+import { practiceWorkForHistory } from "@/lib/knowledge-practice-work";
 import { requestBudgetResponse } from "@/lib/request-budget";
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 export async function POST(request:Request) {
@@ -26,6 +27,8 @@ export async function GET(request:Request) {
   if([...params.keys()].join()!=="assignmentId" || !assignmentId || assignmentId.length>191)return json({error:"Choose one assignment"},400);
   const owned=await knowledgeQuery("SELECT a.id FROM assignments a JOIN courses c ON c.id=a.course_id AND c.user_id=a.user_id WHERE a.id=? AND a.user_id=? AND c.is_hidden=0",[assignmentId,userId]);
   if(!owned.length)return json({error:"Assignment unavailable"},404);
-  return json(await knowledgePracticeHistory(userId,assignmentId));
+  const history=await knowledgePracticeHistory(userId,assignmentId);
+  const work=await practiceWorkForHistory(userId,history.attempts.map(attempt=>attempt.id));
+  return json({...history,attempts:history.attempts.map(attempt=>({...attempt,work:work.get(attempt.id)}))});
  }catch(error){return authErrorResponse(error)||json({error:"Practice history unavailable"},503);}
 }

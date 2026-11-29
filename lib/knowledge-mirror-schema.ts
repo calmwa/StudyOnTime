@@ -149,4 +149,16 @@ FOREIGN KEY(assignment_id) REFERENCES assignments(id) ON DELETE CASCADE,
 FOREIGN KEY(rubric_id) REFERENCES knowledge_practice_rubrics(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS knowledge_practice_attempts_owner_assignment_idx ON knowledge_practice_attempts(user_id,assignment_id);
+CREATE TABLE IF NOT EXISTS knowledge_practice_work_revisions (
+ id TEXT PRIMARY KEY,
+ user_id TEXT NOT NULL,
+ attempt_id TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ input_fingerprint TEXT NOT NULL,
+ payload_json TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(attempt_id) REFERENCES knowledge_practice_attempts(id) ON DELETE CASCADE,
+ UNIQUE(attempt_id,revision)
+);
+CREATE INDEX IF NOT EXISTS practice_work_owner_attempt_idx ON knowledge_practice_work_revisions(user_id,attempt_id);
 `;

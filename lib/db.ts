@@ -1,3 +1,4 @@
+import { LEARNING_EVIDENCE_SQLITE_SCHEMA } from "./learning-evidence-schema";
 import Database from "better-sqlite3";
 import { KNOWLEDGE_MIRROR_SQLITE_SCHEMA } from "./knowledge-mirror-schema";
 import { mkdirSync } from "node:fs";
@@ -85,6 +86,8 @@ function initSchema(db: Database.Database) {
       encrypted_canvas_token TEXT,
       ai_credits_used INTEGER DEFAULT 0,
       scheduler_prefs_json TEXT,
+      study_preferences_json TEXT,
+      study_preferences_revision INTEGER NOT NULL DEFAULT 0,
       last_synced_at DATETIME,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -106,6 +109,9 @@ function initSchema(db: Database.Database) {
   // Forward-compatible local migration for scheduler preferences.
   try { db.exec("ALTER TABLE user_settings ADD COLUMN scheduler_prefs_json TEXT"); } catch { /* already present */ }
   try { db.exec("ALTER TABLE user_settings ADD COLUMN canvas_course_selection_json TEXT"); } catch { /* already present */ }
+
+  try { db.exec("ALTER TABLE user_settings ADD COLUMN study_preferences_json TEXT"); } catch { /* already present */ }
+  try { db.exec("ALTER TABLE user_settings ADD COLUMN study_preferences_revision INTEGER NOT NULL DEFAULT 0"); } catch { /* already present */ }
 
   // Legacy settings table support during transition
   db.exec(`
@@ -163,6 +169,8 @@ function initSchema(db: Database.Database) {
       current_grade REAL,
       is_hidden INTEGER DEFAULT 0,
       grading_scale_json TEXT,
+      study_memory_json TEXT,
+      study_memory_revision INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
     );
@@ -170,7 +178,7 @@ function initSchema(db: Database.Database) {
   `);
 
   // 4. Assignment Categories table (Tenant-scoped)
-  for (const column of ["canvas_current_grade TEXT", "canvas_grade_status TEXT", "apply_assignment_group_weights INTEGER"]) {
+  for (const column of ["canvas_current_grade TEXT", "canvas_grade_status TEXT", "apply_assignment_group_weights INTEGER", "study_memory_json TEXT", "study_memory_revision INTEGER NOT NULL DEFAULT 0", "canvas_snapshot_domain TEXT", "canvas_snapshot_connection TEXT", "canvas_snapshot_at TEXT"]) {
     const name = column.split(" ")[0];
     const columns = db.prepare("PRAGMA table_info(courses)").all() as { name: string }[];
     if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE courses ADD COLUMN ${column}`);
@@ -314,6 +322,19 @@ function initSchema(db: Database.Database) {
     FOREIGN KEY(assignment_id) REFERENCES assignments(id) ON DELETE CASCADE
   )`);
 
+  db.exec(`CREATE TABLE IF NOT EXISTS study_checklists (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    assignment_id TEXT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 0, state_json TEXT NOT NULL,
+    UNIQUE(user_id,assignment_id)
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS course_study_sessions (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 0, messages_json TEXT NOT NULL, sources_json TEXT NOT NULL,
+    UNIQUE(user_id,course_id)
+  )`);
   db.exec(`CREATE TABLE IF NOT EXISTS study_imports (
     course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -337,6 +358,7 @@ function initSchema(db: Database.Database) {
 
   // Ensure default tenant user exists
   db.exec(KNOWLEDGE_MIRROR_SQLITE_SCHEMA);
+  db.exec(LEARNING_EVIDENCE_SQLITE_SCHEMA);
   const conversationColumns = db.prepare("PRAGMA table_info(study_conversations)").all() as { name: string }[];
   if (!conversationColumns.some(column => column.name === "knowledge_tracked_revision")) db.exec("ALTER TABLE study_conversations ADD COLUMN knowledge_tracked_revision INTEGER NOT NULL DEFAULT 0");
   const eventColumns = db.prepare("PRAGMA table_info(knowledge_learning_events)").all() as { name: string }[];

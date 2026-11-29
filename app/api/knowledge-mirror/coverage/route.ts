@@ -31,6 +31,7 @@ export async function POST(request:Request) {
     if(!source||source.hash!==plan.nextSource?.hash||source.inputHash!==plan.nextSource.inputHash)return json({error:"Source changed. Refresh coverage before continuing."},409);
     const limited=await requestBudgetResponse(userId,"ai");if(limited)return limited;
     const run=await queueKnowledgeRun(source,provider.provider,provider.model);
+    if(run.error_code==="provider_authentication_failed")return json({error:"Extraction is paused until the provider connection is repaired"},409);
     if(run.attempts>=3&&run.status!=="succeeded")return json({error:"Window attempt limit reached"},409);
     if(run.status!=="succeeded")try{await dispatchKnowledgeExtraction(run.id);}catch{/* Durable queue; no delivery claim. */}
     return json({runId:run.id,status:run.status,windowIndex:requested.index,message:"One window request saved. Further windows require another explicit request."},run.status==="succeeded"?200:202);

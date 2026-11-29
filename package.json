@@ -1,5 +1,5 @@
 {
-  "name": "studyontime",
+  "name": "canvas-coursepilot",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -25,14 +25,33 @@
     "check:services": "tsx scripts/check-services.ts",
     "check:ai": "tsx scripts/check-ai.ts",
     "check:study": "tsx scripts/check-study-workspace.ts",
+    "prepare:showcase": "tsx scripts/prepare-showcase.ts",
+    "check:showcase": "node scripts/check-showcase.cjs",
+    "check:ci": "node scripts/check-ci.cjs --checks",
+    "check:ci:build": "node scripts/check-ci.cjs --build",
+    "check:ci:browser": "node scripts/check-ci.cjs --browser-active",
+    "check:ci:release-off": "node scripts/check-ci.cjs --browser-off",
+    "check:legacy:mysql": "node scripts/check-study-mysql.cjs --legacy",
     "check:knowledge-mirror:practice-evaluation": "tsx scripts/check-knowledge-practice-evaluation.ts",
     "prepare:knowledge-mirror:practice": "tsx scripts/prepare-knowledge-practice.ts",
+    "prepare:knowledge-mirror:practice-bindings": "tsx scripts/prepare-bound-knowledge-practice.ts",
     "check:knowledge-mirror:assessment": "tsx scripts/check-knowledge-assessment.ts",
     "check:knowledge-mirror": "tsx scripts/check-knowledge-mirror.ts",
     "check:knowledge-mirror:worker": "tsx scripts/check-knowledge-worker.ts",
     "check:study:mysql": "node scripts/check-study-mysql.cjs",
+    "check:canvas:mysql": "node scripts/check-study-mysql.cjs --canvas",
     "check:study:readiness": "tsx scripts/check-study-readiness.ts",
-    "check:study:worker": "tsx scripts/check-study-worker.ts"
+    "check:study:worker": "tsx scripts/check-study-worker.ts",
+    "prepare:study:quality-review": "tsx scripts/prepare-study-quality-review.ts",
+    "setup:developer-browser": "node scripts/setup-developer-browser.cjs",
+    "setup:engineering-tools": "node scripts/setup-engineering-tools.cjs",
+    "engineering:context": "node scripts/engineering-context.cjs",
+    "engineering:focus": "node scripts/engineering-check.cjs --focus",
+    "engineering:checkpoint": "node scripts/engineering-check.cjs --checkpoint",
+    "engineering:browser": "node scripts/dev-browser-cli.cjs",
+    "engineering:eval": "node scripts/dev-tutor-eval.cjs",
+    "engineering:metrics": "node scripts/workflow-metrics.cjs",
+    "engineering:pilot": "node scripts/benchmark-developer-browser.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",
@@ -54,10 +73,11 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.15.1",
-    "sharp": "0.35.5",
+    "sharp": "0.35.4",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.63.0",
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^20.17.16",
@@ -80,9 +100,6 @@
     },
     "@prisma/config": {
       "deepmerge-ts": "8.0.0"
-    },
-    "inngest": {
-      "zod": "4.6.7"
     }
   }
 }

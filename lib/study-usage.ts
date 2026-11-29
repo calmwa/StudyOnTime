@@ -1,10 +1,10 @@
-import { quoteStudyCost, estimateStudyCost, reserveStudyCostMysql, reserveStudyCostSqlite, type StudyCostInput } from "./study-cost";
+import { quoteStudyCost, estimateStudyCost, recordedStudyCostRates, reserveStudyCostMysql, reserveStudyCostSqlite, type StudyCostInput } from "./study-cost";
 import { randomUUID } from "node:crypto";
 import { AIResponseError } from "./ai";
 import { getDb } from "./db";
 import { isMysqlConfigured, prisma } from "./prisma";
 
-export type StudyUsageFeature = "answer" | "concept_extraction" | "index_embedding" | "query_embedding";
+export type StudyUsageFeature = "answer" | "concept_extraction" | "research_plan" | "web_research" | "index_embedding" | "query_embedding";
 export const STUDY_USAGE_LIMITS = { concurrent: 2, answersPerDay: 60, embeddingsPerDay: 200, staleMs: 10 * 60_000 } as const;
 export class StudyUsageLimitError extends Error {
   constructor(message: string, readonly retryAfter: number) { super(message); this.name = "StudyUsageLimitError"; }
@@ -35,10 +35,10 @@ export async function beginStudyUsage(userId: string, feature: StudyUsageFeature
   const data = { id, userId, feature, provider: provider.slice(0, 32), model: model?.slice(0, 191) || null, status: "pending", costReservationMicros: quote?.reservation ?? null, costRatesJson: quote ? JSON.stringify(quote.rates) : null };
   const now = new Date(), cutoff = new Date(now.getTime() - STUDY_USAGE_LIMITS.staleMs);
   const day = new Date(now); day.setUTCHours(0, 0, 0, 0);
-  const textAttempt = feature === "answer" || feature === "concept_extraction";
+  const textAttempt = ["answer", "concept_extraction", "research_plan", "web_research"].includes(feature);
   const dailyLimit = textAttempt ? STUDY_USAGE_LIMITS.answersPerDay : STUDY_USAGE_LIMITS.embeddingsPerDay;
   const denial = (active: number, daily: number) => {
-    if (daily >= dailyLimit) return new StudyUsageLimitError(`Study Buddy's daily ${feature === "answer" ? "answer" : feature === "concept_extraction" ? "text generation" : "search preparation"} preview limit is reached. Try again tomorrow.`, Math.ceil((day.getTime() + 86_400_000 - now.getTime()) / 1000));
+    if (daily >= dailyLimit) return new StudyUsageLimitError(`Study Buddy's daily ${textAttempt ? "text generation" : "search preparation"} preview limit is reached. Try again tomorrow.`, Math.ceil((day.getTime() + 86_400_000 - now.getTime()) / 1000));
     if (active >= STUDY_USAGE_LIMITS.concurrent) return new StudyUsageLimitError("Study Buddy is already working on two requests. Please try again shortly.", 60);
     return null;
   };
@@ -49,7 +49,7 @@ export async function beginStudyUsage(userId: string, feature: StudyUsageFeature
       if (!owners.length) throw new Error("Study account unavailable");
       await tx.studyUsage.updateMany({ where: { userId, status: { in: ["pending", "received"] }, startedAt: { lte: cutoff } }, data: { status: "interrupted", finishedAt: now } });
       const active = await tx.studyUsage.count({ where: { userId, status: { in: ["pending", "received"] } } });
-      const daily = await tx.studyUsage.count({ where: { userId, startedAt: { gte: day }, feature: { in: textAttempt ? ["answer", "concept_extraction"] : ["index_embedding", "query_embedding"] } } });
+      const daily = await tx.studyUsage.count({ where: { userId, startedAt: { gte: day }, feature: { in: textAttempt ? ["answer", "concept_extraction", "research_plan", "web_research"] : ["index_embedding", "query_embedding"] } } });
       const limited = denial(active, daily); if (limited) return limited;
       if (quote) await reserveStudyCostMysql(tx, userId, day, quote);
       await tx.studyUsage.create({ data: { ...data, startedAt: now } });
@@ -62,7 +62,7 @@ export async function beginStudyUsage(userId: string, feature: StudyUsageFeature
   const result = db.transaction(() => {
     db.prepare("UPDATE study_usage SET status='interrupted',finished_at=? WHERE user_id=? AND status IN ('pending','received') AND julianday(started_at)<=julianday(?)").run(now.toISOString(), userId, cutoff.toISOString());
     const active = (db.prepare("SELECT COUNT(*) AS n FROM study_usage WHERE user_id=? AND status IN ('pending','received')").get(userId) as {n:number}).n;
-    const daily = (db.prepare("SELECT COUNT(*) AS n FROM study_usage WHERE user_id=? AND julianday(started_at)>=julianday(?) AND ((?=1 AND feature IN ('answer','concept_extraction')) OR (?=0 AND feature IN ('index_embedding','query_embedding')))").get(userId, day.toISOString(), Number(textAttempt), Number(textAttempt)) as {n:number}).n;
+    const daily = (db.prepare("SELECT COUNT(*) AS n FROM study_usage WHERE user_id=? AND julianday(started_at)>=julianday(?) AND ((?=1 AND feature IN ('answer','concept_extraction','research_plan','web_research')) OR (?=0 AND feature IN ('index_embedding','query_embedding')))").get(userId, day.toISOString(), Number(textAttempt), Number(textAttempt)) as {n:number}).n;
     const limited = denial(active, daily); if (limited) return limited;
     if (quote) reserveStudyCostSqlite(db, userId, day, quote);
     db.prepare("INSERT INTO study_usage(id,user_id,feature,provider,model,status,started_at,cost_reservation_micros,cost_rates_json) VALUES (?,?,?,?,?,?,?,?,?)").run(id, userId, feature, data.provider, data.model, data.status, now.toISOString(), data.costReservationMicros, data.costRatesJson);
@@ -72,20 +72,22 @@ export async function beginStudyUsage(userId: string, feature: StudyUsageFeature
   return result;
 }
 
-export async function recordStudyUsage(userId: string, id: string, usage?: Usage, model?: string) {
+export async function recordStudyUsage(userId: string, id: string, usage?: Usage, model?: string, webSearchCalls?: number) {
   const data = { inputTokens: tokens(usage?.inputTokens), outputTokens: tokens(usage?.outputTokens), status: "received", ...(model ? { model: model.slice(0, 191) } : {}) };
   if (isMysqlConfigured()) {
     const reservation = await prisma.studyUsage.findFirst({ where: { id, userId }, select: { costRatesJson: true } });
-    const estimatedCostMicros = estimateStudyCost(reservation?.costRatesJson || null, data.inputTokens, data.outputTokens, model);
-    await prisma.studyUsage.updateMany({ where: { id, userId, status: "pending" }, data: { ...data, estimatedCostMicros } });
+    const costRatesJson = recordedStudyCostRates(reservation?.costRatesJson || null, webSearchCalls);
+    const estimatedCostMicros = estimateStudyCost(costRatesJson, data.inputTokens, data.outputTokens, model);
+    await prisma.studyUsage.updateMany({ where: { id, userId, status: "pending" }, data: { ...data, estimatedCostMicros, costRatesJson } });
     // A late response can fill unknown usage without reviving an expired lease.
-    const reported = { estimatedCostMicros, inputTokens: data.inputTokens, outputTokens: data.outputTokens, ...(model ? { model: model.slice(0, 191) } : {}) };
+    const reported = { estimatedCostMicros, inputTokens: data.inputTokens, outputTokens: data.outputTokens, costRatesJson, ...(model ? { model: model.slice(0, 191) } : {}) };
     await prisma.studyUsage.updateMany({ where: { id, userId, status: "interrupted", inputTokens: null, outputTokens: null }, data: reported });
   } else {
     const db = getDb();
     const reservation = db.prepare("SELECT cost_rates_json FROM study_usage WHERE id=? AND user_id=?").get(id,userId) as {cost_rates_json:string|null}|undefined;
-    const estimated = estimateStudyCost(reservation?.cost_rates_json || null, data.inputTokens, data.outputTokens, model);
-    db.prepare("UPDATE study_usage SET estimated_cost_micros=?,input_tokens=?,output_tokens=?,status=CASE WHEN status='pending' THEN 'received' ELSE status END,model=COALESCE(?,model) WHERE id=? AND user_id=? AND (status='pending' OR (status='interrupted' AND input_tokens IS NULL AND output_tokens IS NULL))").run(estimated, data.inputTokens, data.outputTokens, model?.slice(0, 191) || null, id, userId);
+    const ratesJson = recordedStudyCostRates(reservation?.cost_rates_json || null, webSearchCalls);
+    const estimated = estimateStudyCost(ratesJson, data.inputTokens, data.outputTokens, model);
+    db.prepare("UPDATE study_usage SET estimated_cost_micros=?,input_tokens=?,output_tokens=?,cost_rates_json=?,status=CASE WHEN status='pending' THEN 'received' ELSE status END,model=COALESCE(?,model) WHERE id=? AND user_id=? AND (status='pending' OR (status='interrupted' AND input_tokens IS NULL AND output_tokens IS NULL))").run(estimated, data.inputTokens, data.outputTokens, ratesJson, model?.slice(0, 191) || null, id, userId);
   }
 }
 export async function settleStudyUsage(userId: string, id: string, status: StudyUsageOutcome) {

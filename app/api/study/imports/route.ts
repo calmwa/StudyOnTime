@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (!await ownedCourse(userId,courseId)) return json({error:"Course not found"},404);
     const canvas = await canvasImportContext(userId,courseId);
     const record = await getStudyImport(courseId);
-    return json({ configured:studyImportsEnabled() && inngestConfigured(), connected:Boolean(canvas?.token), enabled:record?.enabled || false, status:record?.status || "disabled", lastSyncedAt:record?.syncedAt || null, error:record?.lastError || null, materials:await listStudyMaterials(userId,courseId) });
+    return json({ moduleDiscovery:process.env.STUDY_MODULE_LINKS_ENABLED === "true", configured:studyImportsEnabled() && inngestConfigured(), connected:Boolean(canvas?.token), enabled:record?.enabled || false, status:record?.status || "disabled", lastSyncedAt:record?.syncedAt || null, error:record?.lastError || null, materials:await listStudyMaterials(userId,courseId) });
   } catch (error) { return authErrorResponse(error) || json({error:"Import status unavailable"},503); }
 }
 export async function POST(request: Request) {

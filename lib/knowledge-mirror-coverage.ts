@@ -3,6 +3,7 @@ import { knowledgeProvider } from "./knowledge-mirror";
 import { knowledgeExtractionConfigured } from "./knowledge-mirror-status";
 import { knowledgeId, KM_WINDOW_PIPELINE, KM_WINDOW_CHUNKS, KM_WINDOW_CHARACTERS, KM_MAX_WINDOWS } from "./knowledge-mirror-types";
 import { isMysqlConfigured } from "./prisma";
+import { knowledgeAuthenticationBlocked, knowledgeFailureCode } from "./knowledge-mirror-failures";
 
 /** Plan all bounded manifests in one read, not one provider job per window.
  * This function never queues, dispatches, spends or marks a window complete. */
@@ -21,7 +22,8 @@ export async function planKnowledgeCoverage(userId: string, documentId: string) 
     if(status==="succeeded"&&Number(run!.artifacts)<(run!.result_count||0))status="artifacts_withdrawn";
     if(status==="running"&&run?.lease_until&&new Date(run.lease_until).getTime()<=Date.now())status="waiting_recovery";
     const attempts=run?.attempts||0;
-    return {index,token:provider?knowledgeId("coverage-request-v2",userId,documentId,manifest.hash,manifest.inputHash,provider.provider,provider.model):null,manifest,runId:run?.id||null,status,attempts,remainingAttempts:Math.max(0,3-attempts),canRequest:configured&&attempts<3&&["not_requested","failed","cancelled","artifacts_withdrawn","waiting_recovery"].includes(status)};
+    const errorCode = knowledgeFailureCode(run?.error_code || null);
+    return {index,token:provider?knowledgeId("coverage-request-v2",userId,documentId,manifest.hash,manifest.inputHash,provider.provider,provider.model):null,manifest,runId:run?.id||null,status,attempts,errorCode,remainingAttempts:Math.max(0,3-attempts),canRequest:configured&&!knowledgeAuthenticationBlocked(errorCode)&&attempts<3&&["not_requested","failed","cancelled","artifacts_withdrawn","waiting_recovery"].includes(status)};
   });
   const next=windows.find(window=>window.status!=="succeeded")||null;
   const limited=Number(totals.total)>KM_MAX_WINDOWS*KM_WINDOW_CHUNKS||Number(totals.maximum)>KM_WINDOW_CHARACTERS||runs.length>1024;

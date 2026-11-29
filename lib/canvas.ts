@@ -1,3 +1,6 @@
+import { canvasConnectionFingerprint } from "./canvas-evidence-identity";
+import { parseCanvasAcademicEvidence } from "./academic-evidence-contract";
+import { readBoundedResponse } from "./bounded-response";
 import { saveCanvasGradebook } from "./canvas-prisma-snapshot";
 import { replaceAssignmentFileLinksSqlite } from "./assignment-file-links";
 import { getCanvasCourseSelection, saveCanvasCourseSelection } from "./canvas-course-selection";
@@ -171,7 +174,7 @@ async function errorMessage(res: Response): Promise<string> {
   return String(res.status);
 }
 
-async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: string, deadline = Date.now() + 45_000): Promise<T[]> {
+async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: string, deadline = Date.now() + 45_000, maxRecords = 100_000): Promise<T[]> {
   const origin = new URL(initialUrl).origin;
   const visited = new Set<string>();
   const results: T[] = [];
@@ -212,6 +215,7 @@ async function fetchCanvasPages<T>(initialUrl: string, token: string, resource: 
       throw new CanvasApiError(`Canvas returned invalid JSON for ${resource}.`, 502);
     }
     if (!Array.isArray(payload)) throw new CanvasApiError(`Canvas returned an invalid response for ${resource}.`, 502);
+    if (results.length + payload.length > maxRecords) throw new CanvasApiError(`Canvas ${resource} exceeds preview limits. Existing data was preserved.`, 502);
     results.push(...payload as T[]);
     url = nextLink(res.headers.get("link"));
   }
@@ -394,6 +398,46 @@ const COURSE_PALETTE = [
  * Syncs selected active Canvas courses and announcements into multi-tenant database
  * Enforces Just-In-Time (JIT) rate limiting to avoid hitting Canvas API limits.
  */
+
+export interface CanvasModuleItem { id: number; type: string; content_id?: number; page_url?: string; published?: boolean; content_details?: { locked_for_user?: boolean; hidden?: boolean }; }
+export interface CanvasModuleSnapshot { id: number; items: CanvasModuleItem[]; }
+/** Complete bounded snapshot; never trust API-provided items_url or external URLs. */
+export async function fetchCanvasModules(courseId: number, rawToken: string, domain: string): Promise<CanvasModuleSnapshot[]> {
+  const base = normalizeCanvasDomain(domain), token = resolveToken(rawToken), deadline = Date.now() + 45_000;
+  const modules = await fetchCanvasPages<{ id: number; items_count: number; items?: CanvasModuleItem[]; state?: string; published?: boolean; unlock_at?: string }>(`${base}/api/v1/courses/${courseId}/modules?include[]=items&include[]=content_details&per_page=50`, token, "course modules", deadline, 30);
+  if (new Set(modules.map(courseModule => courseModule.id)).size !== modules.length) throw new CanvasApiError("Duplicate Canvas modules", 502);
+  const snapshots: CanvasModuleSnapshot[] = [];
+  for (const courseModule of modules) {
+    if (!Number.isSafeInteger(courseModule.id) || courseModule.id < 1 || !Number.isInteger(courseModule.items_count) || courseModule.items_count < 0 || courseModule.items_count > 200) throw new CanvasApiError("Incomplete or oversized Canvas module", 502);
+    if (courseModule.state === "locked" || courseModule.published === false || courseModule.unlock_at && Date.parse(courseModule.unlock_at) > Date.now()) continue;
+    const items = Array.isArray(courseModule.items) && courseModule.items.length === courseModule.items_count ? courseModule.items : await fetchCanvasPages<CanvasModuleItem>(`${base}/api/v1/courses/${courseId}/modules/${courseModule.id}/items?include[]=content_details&per_page=100`, token, "module items", deadline, 200);
+    if (items.length !== courseModule.items_count || new Set(items.map(item => item.id)).size !== items.length || items.some(item => !item || !Number.isSafeInteger(item.id) || typeof item.type !== "string")) throw new CanvasApiError("Incomplete Canvas module items", 502);
+    snapshots.push({ id: courseModule.id, items: items.filter(item => item.published !== false && !item.content_details?.locked_for_user && !item.content_details?.hidden) });
+  }
+  return snapshots;
+}
+export async function fetchCanvasPageBody(courseId: number, slug: string, rawToken: string, domain: string, deadline: number): Promise<string> {
+  if (!slug || slug.length > 255 || /[/?#\\]/.test(slug)) throw new CanvasApiError("Invalid Canvas page reference", 502);
+  const remaining = deadline - Date.now(); if (remaining <= 0) throw new CanvasApiError("Module page time limit reached", 504);
+  const response = await fetch(`${normalizeCanvasDomain(domain)}/api/v1/courses/${courseId}/pages/${encodeURIComponent(slug)}`, { headers: canvasHeaders(resolveToken(rawToken)), redirect: "error", signal: AbortSignal.timeout(Math.min(20000, remaining)) });
+  if ([403,404].includes(response.status)) { await response.body?.cancel(); return ""; }
+  if (!response.ok) { await response.body?.cancel(); throw new CanvasApiError("Canvas page unavailable", response.status); }
+  const page = JSON.parse((await readBoundedResponse(response, 300000)).toString("utf8"));
+  if (page.locked_for_user || page.published === false) return "";
+  if (typeof page.body !== "string" || page.body.length > 200000) throw new CanvasApiError("Incomplete or oversized Canvas page", 502);
+  return page.body;
+}
+
+/** A complete course listing can still omit a selected course after enrollment
+ * or access changes. Preserve its stored work, but never certify a full sync. */
+function selectedCanvasCourses(courses: CanvasCourse[], selectedIds: number[] | undefined, errors: string[]) {
+  if (selectedIds === undefined) return courses;
+  const returned = new Set(courses.map(course => course.id));
+  const missing = selectedIds.filter(id => !returned.has(id));
+  if (missing.length) errors.push(`${missing.length} selected course(s) were not returned by Canvas. Refresh your course selection or check course access, then retry. Existing data was kept.`);
+  return courses.filter(course => selectedIds.includes(course.id));
+}
+
 export async function syncCanvasToDatabase(
   rawToken: string,
   domain: string = DEFAULT_UNCC_DOMAIN,
@@ -431,25 +475,23 @@ export async function syncCanvasToDatabase(
   const allCourses = await fetchCanvasCourses(token, domain, deadline, errors);
   // A first-time legacy sync can discover courses; freeze that initial set.
   if (selectedCourseIds === undefined) await saveCanvasCourseSelection(userId, domain, allCourses.map(course => course.id));
-  const coursesToSync = selectedCourseIds === undefined
-    ? allCourses
-    : allCourses.filter((c) => selectedCourseIds.includes(c.id));
+  const coursesToSync = selectedCanvasCourses(allCourses, selectedCourseIds, errors);
 
   let syncedCount = 0;
+  let savedCoursesCount = 0;
 
   for (let i = 0; i < coursesToSync.length; i++) {
     if (Date.now() >= deadline) { errors.push(`${coursesToSync.length - i} course(s) remain after the sync time limit. Retry to continue.`); break; }
     const c = coursesToSync[i];
     try {
-      const courseLocalId = `course-canvas-${c.id}-${userId}`;
+      let courseLocalId = `course-canvas-${c.id}-${userId}`;
       const color = COURSE_PALETTE[i % COURSE_PALETTE.length];
       const termName = c.term?.name || "Current Term";
       const canvasGrade = canvasCourseGrade(c);
 
-      const groups = await fetchCourseAssignmentGroups(c.id, token, domain, deadline);
-      db.transaction(() => {
-        // Upsert Course (Tenant-scoped)
-        db.prepare(`
+      // Match the MySQL path: validated course metadata remains available when
+      // its gradebook is denied or fails. Only assignment writes roll back.
+      db.prepare(`
           INSERT INTO courses (id, user_id, canvas_id, code, name, term, color, current_grade, canvas_current_grade, canvas_grade_status, apply_assignment_group_weights)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id, canvas_id) DO UPDATE SET
@@ -460,8 +502,12 @@ export async function syncCanvasToDatabase(
             canvas_current_grade=excluded.canvas_current_grade,
             canvas_grade_status=excluded.canvas_grade_status,
             apply_assignment_group_weights=excluded.apply_assignment_group_weights
-        `).run(courseLocalId, userId, c.id, c.course_code, c.name, termName, color, canvasGrade.currentGrade, canvasGrade.canvasCurrentGrade, canvasGrade.canvasGradeStatus, canvasGrade.applyAssignmentGroupWeights === null ? null : Number(canvasGrade.applyAssignmentGroupWeights));
+      `).run(courseLocalId, userId, c.id, c.course_code, c.name, termName, color, canvasGrade.currentGrade, canvasGrade.canvasCurrentGrade, canvasGrade.canvasGradeStatus, canvasGrade.applyAssignmentGroupWeights === null ? null : Number(canvasGrade.applyAssignmentGroupWeights));
+      courseLocalId = (db.prepare("SELECT id FROM courses WHERE user_id=? AND canvas_id=?").get(userId, c.id) as { id: string }).id;
+      savedCoursesCount++;
 
+      const groups = await fetchCourseAssignmentGroups(c.id, token, domain, deadline);
+      db.transaction(() => {
         for (const grp of groups) {
           const catLocalId = `cat-canvas-${grp.id}-${userId}`;
           db.prepare(`
@@ -530,7 +576,7 @@ export async function syncCanvasToDatabase(
                 "isExcused" in assignmentStatus ? 1 : 0,
                 "omitFromFinalGrade" in assignmentStatus ? 1 : 0
               );
-              db.prepare("UPDATE assignments SET points_possible_known = ? WHERE id = ? AND user_id = ?").run(Number(asg.points_possible != null), asgLocalId, userId);
+              db.prepare("UPDATE assignments SET points_possible_known = ? WHERE canvas_id = ? AND course_id = ? AND user_id = ?").run(Number(asg.points_possible != null), asg.id, courseLocalId, userId);
               if ("description" in asg) {
                 const saved = db.prepare("SELECT id FROM assignments WHERE user_id=? AND course_id=? AND canvas_id=?").get(userId, courseLocalId, asg.id) as { id: string } | undefined;
                 if (saved) replaceAssignmentFileLinksSqlite(db, { userId, courseId: courseLocalId, courseCanvasId: c.id, domain,
@@ -539,7 +585,8 @@ export async function syncCanvasToDatabase(
             }
           }
         }
-
+        db.prepare("UPDATE courses SET canvas_snapshot_domain=?,canvas_snapshot_connection=?,canvas_snapshot_at=? WHERE id=? AND user_id=?")
+          .run(domain, canvasConnectionFingerprint(domain, token), new Date().toISOString(), courseLocalId, userId);
       })();
       await saveCanvasSyllabus(userId, courseLocalId, c.id, normalizeCanvasDomain(domain), c.syllabus_body);
       syncedCount++;
@@ -596,7 +643,7 @@ export async function syncCanvasToDatabase(
     `).run(nowIso);
 
   }
-  return { syncedCoursesCount: syncedCount, errors };
+  return { syncedCoursesCount: syncedCount, savedCoursesCount, errors };
 }
 
 async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCourseIds: number[] | undefined, userId: string, forceSync: boolean, selectionChanged: boolean): Promise<{ syncedCoursesCount: number; savedCoursesCount?: number; cached?: boolean; errors: string[] }> {
@@ -607,7 +654,7 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
   const errors: string[] = [];
   const allCourses = await fetchCanvasCourses(token, domain, deadline, errors);
   if (selectedCourseIds === undefined) await saveCanvasCourseSelection(userId, domain, allCourses.map(course => course.id));
-  const coursesToSync = selectedCourseIds === undefined ? allCourses : allCourses.filter((c) => selectedCourseIds.includes(c.id));
+  const coursesToSync = selectedCanvasCourses(allCourses, selectedCourseIds, errors);
   let syncedCoursesCount = 0;
   let savedCoursesCount = 0;
   for (let i = 0; i < coursesToSync.length; i++) {
@@ -630,9 +677,12 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
       // Keep the complete gradebook snapshot atomic, but preserve the course
       // itself if its assignments are inaccessible or cannot be saved.
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRawUnsafe("SELECT id FROM courses WHERE id=? AND user_id=? FOR UPDATE", course.id, userId);
         await saveCanvasGradebook(tx, userId, course.id, groups, (operation, resourceId, fields) => {
           context.operation = operation; context.resourceId = resourceId; context.fields = fields;
         }, { domain, courseCanvasId: c.id });
+        await tx.$executeRawUnsafe("UPDATE courses SET canvas_snapshot_domain=?,canvas_snapshot_connection=?,canvas_snapshot_at=? WHERE id=? AND user_id=?",
+          domain, canvasConnectionFingerprint(domain, token), new Date(), course.id, userId);
         context.operation = "gradebook.transaction.commit";
       }, { maxWait: 5_000, timeout: Math.max(1, Math.min(30_000, deadline - Date.now())) });
       context.operation = "syllabus.save"; context.resourceId = c.id;
@@ -659,4 +709,38 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
   }
   if (errors.length === 0) await prisma.userSettings.upsert({ where: { userId }, update: { lastSyncedAt: new Date(), appMode: "live" }, create: { userId, lastSyncedAt: new Date(), appMode: "live" } });
   return { syncedCoursesCount, savedCoursesCount, errors };
+}
+
+/** Deliberate, bounded own-submission read. No list-all-students, quiz answers,
+ * submission bodies, attachments or read_status requests are issued. */
+export async function fetchCanvasAcademicEvidence(courseId: number, assignmentId: number, rawToken: string, domain: string, expected?: { name: string; description: string; dueAt: string | null }) {
+  if (![courseId,assignmentId].every(value => Number.isSafeInteger(value) && value > 0)) throw new CanvasApiError("Choose a current Canvas assignment",400);
+  const base = normalizeCanvasDomain(domain), token = resolveToken(rawToken), deadline = Date.now() + 30000;
+  async function get(path: string): Promise<unknown> {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new CanvasApiError("Canvas feedback timed out",504);
+    let response: Response;
+    try { response = await fetch(base + path, { headers: canvasHeaders(token), redirect: "error", signal: AbortSignal.timeout(Math.min(12000,remaining)) }); }
+    catch { throw new CanvasApiError("Canvas feedback could not be reached",504); }
+    if (!response.ok) { await response.body?.cancel(); throw new CanvasApiError("Canvas feedback is unavailable",response.status); }
+    if (!response.body) throw new CanvasApiError("Canvas returned no feedback response",502);
+    const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
+    try {
+      for (;;) { const chunk = await reader.read(); if (chunk.done) break; size += chunk.value.byteLength;
+        if (size > 256000) { await reader.cancel(); throw new CanvasApiError("Canvas feedback exceeds preview bounds",502); }
+        chunks.push(chunk.value);
+      }
+      return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch (error) { if (error instanceof CanvasApiError) throw error; throw new CanvasApiError("Canvas returned invalid feedback",502); }
+    finally { reader.releaseLock(); }
+  }
+  const [user, assignment] = await Promise.all([get("/api/v1/users/self"),get(`/api/v1/courses/${courseId}/assignments/${assignmentId}`)]);
+  if (expected && (!assignment || typeof assignment !== "object" || !("name" in assignment) || assignment.name !== expected.name ||
+    !("description" in assignment) || (assignment.description || "") !== expected.description || !("due_at" in assignment) ||
+    (assignment.due_at ? new Date(String(assignment.due_at)).toISOString() : null) !== expected.dueAt)) throw new CanvasApiError("Sync changed assignment details before refreshing feedback",409);
+  if (!user || typeof user !== "object" || !("id" in user) || !Number.isSafeInteger(user.id) || Number(user.id) <= 0) throw new CanvasApiError("Canvas returned an invalid identity",502);
+  const submission = await get(`/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${user.id}?include[]=submission_comments&include[]=rubric_assessment&include[]=visibility`);
+  const snapshot = parseCanvasAcademicEvidence(user,assignment,submission,{courseId,assignmentId,domain:base});
+  if (!snapshot) throw new CanvasApiError("Canvas feedback is hidden, changed or unsupported",403);
+  return snapshot;
 }
