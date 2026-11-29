@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  academicEvidence AssignmentAcademicEvidence[]
+  practiceControls KnowledgePracticeAttemptControl[]
   kmPracticeUserRubrics KnowledgePracticeRubric[]
   kmPracticeUserAttempts KnowledgePracticeAttempt[]
   id             String         @id @default(cuid())
@@ -34,6 +36,8 @@ model User {
   studyCostBudgets StudyCostBudget[]
   studyUsage StudyUsage[]
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
+  courseStudySessions CourseStudySession[]
 
   studyImports StudyImport[]
   studyMaterials StudyMaterial[]
@@ -57,6 +61,8 @@ model UserSettings {
   canvasDomain         String    @default("https://uncc.instructure.com") @map("canvas_domain")
   encryptedCanvasToken String?   @map("encrypted_canvas_token") @db.Text
   aiCreditsUsed        Int       @default(0) @map("ai_credits_used")
+  studyPreferencesJson String? @map("study_preferences_json") @db.Text
+  studyPreferencesRevision Int @default(0) @map("study_preferences_revision")
   schedulerPrefsJson   String?   @map("scheduler_prefs_json") @db.Text
   canvasCourseSelectionJson String? @map("canvas_course_selection_json") @db.Text
   lastSyncedAt         DateTime? @map("last_synced_at")
@@ -67,6 +73,8 @@ model UserSettings {
 }
 
 model Course {
+  academicEvidence AssignmentAcademicEvidence[]
+  practiceControls KnowledgePracticeAttemptControl[]
   kmPracticeCourseRubrics KnowledgePracticeRubric[]
   kmPracticeCourseAttempts KnowledgePracticeAttempt[]
   id          String   @id
@@ -84,6 +92,11 @@ model Course {
   applyAssignmentGroupWeights Boolean? @map("apply_assignment_group_weights")
   isHidden    Boolean  @default(false) @map("is_hidden")
   gradingScaleJson String? @map("grading_scale_json") @db.Text
+  studyMemoryJson String? @map("study_memory_json") @db.Text
+  studyMemoryRevision Int @default(0) @map("study_memory_revision")
+  canvasSnapshotDomain String? @map("canvas_snapshot_domain") @db.VarChar(255)
+  canvasSnapshotConnection String? @map("canvas_snapshot_connection") @db.VarChar(64)
+  canvasSnapshotAt DateTime? @map("canvas_snapshot_at")
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   categories  AssignmentCategory[]
   assignments Assignment[]
@@ -94,6 +107,8 @@ model Course {
   aiSummaries AiSummary[]
 
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
+  courseStudySessions CourseStudySession[]
 
   studyImport StudyImport?
   studyMaterials StudyMaterial[]
@@ -129,6 +144,8 @@ model AssignmentCategory {
 }
 
 model Assignment {
+  academicEvidence AssignmentAcademicEvidence[]
+  practiceControls KnowledgePracticeAttemptControl[]
   kmPracticeAssignmentRubrics KnowledgePracticeRubric[]
   kmPracticeAssignmentAttempts KnowledgePracticeAttempt[]
   id              String              @id
@@ -156,6 +173,7 @@ model Assignment {
   tasks           StudyTask[]
 
   studyConversations StudyConversation[]
+  studyChecklists StudyChecklist[]
 
   fileLinks AssignmentFileLink[]
 
@@ -653,6 +671,7 @@ model KnowledgePracticeRubric {
 }
 
 model KnowledgePracticeAttempt {
+  workRevisions KnowledgePracticeWorkRevision[]
   id String @id @db.VarChar(191)
   userId String @map("user_id") @db.VarChar(191)
   courseId String @map("course_id") @db.VarChar(191)
@@ -668,4 +687,82 @@ model KnowledgePracticeAttempt {
   rubric KnowledgePracticeRubric @relation(fields: [rubricId], references: [id], onDelete: Cascade)
   @@index([userId,assignmentId], map: "knowledge_practice_attempts_owner_assignment_idx")
   @@map("knowledge_practice_attempts")
+}
+
+model CourseStudySession {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  revision Int @default(0)
+  messagesJson String @map("messages_json") @db.LongText
+  sourcesJson String @map("sources_json") @db.Text
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  @@unique([userId, courseId])
+  @@map("course_study_sessions")
+}
+
+model StudyChecklist {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id")
+  courseId String @map("course_id")
+  assignmentId String @map("assignment_id")
+  revision Int @default(0)
+  stateJson String @map("state_json") @db.LongText
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@unique([userId, assignmentId])
+  @@map("study_checklists")
+}
+
+model KnowledgePracticeWorkRevision {
+  id String @id @db.VarChar(64)
+  userId String @map("user_id") @db.VarChar(191)
+  attemptId String @map("attempt_id") @db.VarChar(191)
+  revision Int
+  inputFingerprint String @map("input_fingerprint") @db.VarChar(64)
+  payloadJson String? @map("payload_json") @db.LongText
+  createdAt DateTime @default(now()) @map("created_at")
+  attempt KnowledgePracticeAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  @@unique([attemptId, revision])
+  @@index([userId,attemptId], map: "practice_work_owner_attempt_idx")
+  @@map("knowledge_practice_work_revisions")
+}
+
+model AssignmentAcademicEvidence {
+  id String @id @db.VarChar(191)
+  userId String @map("user_id") @db.VarChar(191)
+  courseId String @map("course_id") @db.VarChar(191)
+  assignmentId String @unique @map("assignment_id") @db.VarChar(191)
+  revision Int @default(0)
+  status String @db.VarChar(20)
+  scopeFingerprint String? @map("scope_fingerprint") @db.VarChar(64)
+  sourceHash String? @map("source_hash") @db.VarChar(64)
+  payloadJson String? @map("payload_json") @db.LongText
+  requestId String @map("request_id") @db.VarChar(36)
+  actionFingerprint String @map("action_fingerprint") @db.VarChar(64)
+  observedAt DateTime? @map("observed_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@index([userId,courseId])
+  @@map("assignment_academic_evidence")
+}
+
+model KnowledgePracticeAttemptControl {
+  id String @id @db.VarChar(191)
+  userId String @map("user_id") @db.VarChar(191)
+  courseId String @map("course_id") @db.VarChar(191)
+  assignmentId String @map("assignment_id") @db.VarChar(191)
+  revision Int
+  state String @db.VarChar(20)
+  replacementId String? @unique @map("replacement_id") @db.VarChar(191)
+  inputFingerprint String @map("input_fingerprint") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@index([userId,courseId])
+  @@map("knowledge_practice_attempt_controls")
 }

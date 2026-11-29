@@ -7,7 +7,7 @@ import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { ensureTenantUser, getDb } from "@/lib/db";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 import { chunkExtractedDocument } from "@/lib/rag";
-import { extractDocumentText } from "@/lib/document-extract";
+import { DocumentExtractionError, extractDocumentText } from "@/lib/document-extract";
 
 export async function POST(request: Request) {
   try {
@@ -31,9 +31,9 @@ export async function POST(request: Request) {
       const documentId = `doc-${createHash("sha256").update(userId + ":" + courseId + ":" + hash).digest("hex")}`;
       const fileName = file.name.slice(0, 255);
       const storedPath = await storeDocument(userId, documentId, buffer, file.type || "application/octet-stream");
-      await prisma.document.upsert({ where: { id: documentId }, update: { storedPath, fileName, fileHash: hash, contentType: file.type || "application/octet-stream", sizeBytes: buffer.length }, create: { storedPath, id: documentId, userId, courseId, fileName, fileHash: hash, contentType: file.type || "application/octet-stream", sizeBytes: buffer.length } });
       const chunks = chunkExtractedDocument(extracted);
       await prisma.$transaction(async (tx) => {
+        await tx.document.upsert({ where: { id: documentId }, update: { storedPath, fileName, fileHash: hash, contentType: file.type || "application/octet-stream", sizeBytes: buffer.length }, create: { storedPath, id: documentId, userId, courseId, fileName, fileHash: hash, contentType: file.type || "application/octet-stream", sizeBytes: buffer.length } });
         await tx.documentChunk.deleteMany({ where: { documentId, userId } });
         if (chunks.length) await tx.documentChunk.createMany({ data: chunks.map((chunk, index) => ({ id: `${documentId}-${index}`, userId, documentId, courseId, chunkIndex: index, content: chunk.content, pageNumber: chunk.pageNumber, tokenCount: chunk.content.split(/\s+/).length })) });
       });
@@ -50,9 +50,9 @@ export async function POST(request: Request) {
     const hash = createHash("sha256").update(buffer).digest("hex");
     const documentId = `doc-${createHash("sha256").update(userId + ":" + courseId + ":" + hash).digest("hex")}`;
     const storedPath = await storeDocument(userId, documentId, buffer, file.type || "application/octet-stream");
-    db.prepare(`INSERT INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes,stored_path) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,size_bytes=excluded.size_bytes,content_type=excluded.content_type,stored_path=excluded.stored_path`).run(documentId, userId, courseId, file.name.slice(0, 255), hash, file.type || "application/octet-stream", buffer.length, storedPath);
     const chunks = chunkExtractedDocument(extracted);
     const tx = db.transaction(() => {
+      db.prepare(`INSERT INTO documents (id,user_id,course_id,file_name,file_hash,content_type,size_bytes,stored_path) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name,size_bytes=excluded.size_bytes,content_type=excluded.content_type,stored_path=excluded.stored_path`).run(documentId, userId, courseId, file.name.slice(0, 255), hash, file.type || "application/octet-stream", buffer.length, storedPath);
       db.prepare("DELETE FROM document_chunks WHERE document_id = ? AND user_id = ?").run(documentId, userId);
       const insert = db.prepare("INSERT INTO document_chunks (id,user_id,document_id,course_id,chunk_index,content,token_count,page_number) VALUES (?,?,?,?,?,?,?,?)");
       chunks.forEach((chunk, index) => insert.run(`${documentId}-${index}`, userId, documentId, courseId, index, chunk.content, chunk.content.split(/\s+/).length, chunk.pageNumber));
@@ -63,6 +63,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
+    if (error instanceof DocumentExtractionError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "File ingestion failed" }, { status: 500 });
   }
 }

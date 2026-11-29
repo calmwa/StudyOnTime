@@ -136,7 +136,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <li>Log in to <a href={domain} target="_blank" rel="noreferrer" className="text-blue-400 underline inline-flex items-center">{domain.replace(/^https?:\/\//, "")} <ExternalLink className="w-2.5 h-2.5 ml-0.5" /></a></li>
               <li>Click <strong>Account</strong> (top left) → <strong>Settings</strong></li>
               <li>Scroll down to <strong>Approved Integrations</strong> and click <strong>+ New Access Token</strong></li>
-              <li>Give it a purpose (e.g. &quot;StudyOnTime&quot;) and paste the generated token below.</li>
+              <li>Give it a purpose (e.g. &quot;Canvas CoursePilot&quot;) and paste the generated token below.</li>
             </ol>
             <p className="text-[11px] text-emerald-400 font-medium">Note: Your Canvas token is encrypted with AES-256-GCM at rest and never exposed in plaintext.</p>
           </div>

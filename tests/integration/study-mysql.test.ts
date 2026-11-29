@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
-test("disposable MySQL enforces cross-process usage and cost reservations", { skip: process.env.RUN_STUDY_MYSQL_TESTS !== "1", timeout: 90000 }, async () => {
+test("disposable MySQL enforces cross-process usage and cost reservations", { skip: process.env.RUN_STUDY_MYSQL_TESTS !== "1", timeout: 90000 }, async t => {
   const database = new URL(process.env.DATABASE_URL!);
   assert.equal(database.hostname, "127.0.0.1");
   assert.equal(database.pathname, "/study_budget_test");
@@ -23,6 +23,11 @@ test("disposable MySQL enforces cross-process usage and cost reservations", { sk
     await prisma.studyCostBudget.deleteMany();
   };
   try {
+    // This fixture is serial and guarded to the disposable database. Site cost
+    // reservations deliberately survive tenant deletion in preceding suites.
+    const inheritedBuckets = await prisma.studyCostBudget.count();
+    t.diagnostic(`Resetting ${inheritedBuckets} synthetic inherited budget buckets before the isolated admission scenario`);
+    await reset();
     await ensurePrismaTenantUser("mysql-a"); await ensurePrismaTenantUser("mysql-b");
     const concurrent = await Promise.all([admit("mysql-a"), admit("mysql-a"), admit("mysql-a")]);
     assert.equal(concurrent.filter(r => r.id).length, 2);

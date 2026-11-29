@@ -5,6 +5,7 @@ import { knowledgeExtractionConfigured } from "@/lib/knowledge-mirror-status";
 import { knowledgeProvider } from "@/lib/knowledge-mirror";
 import { dispatchKnowledgeExtraction } from "@/lib/inngest/client";
 import { requestBudgetResponse } from "@/lib/request-budget";
+import { knowledgeAuthenticationBlocked, knowledgeFailureCode } from "@/lib/knowledge-mirror-failures";
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export async function GET(request: Request) {
   const paused = knowledgeMirrorUnavailable(); if (paused) return paused;
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     if (!run || run.user_id !== userId) return json({ error: "Extraction not available" }, 404);
     const source = await knowledgeSource(userId, run.document_id, run.window_index);
     if (!source) return json({ error: "Extraction not available" }, 404);
-    return json({ runId: run.id, status: run.status, attempts: run.attempts, errorCode: run.error_code, currentVersion: source.hash === run.source_hash && source.inputHash === run.input_hash });
+    return json({ runId: run.id, status: run.status, attempts: run.attempts, errorCode: knowledgeFailureCode(run.error_code), currentVersion: source.hash === run.source_hash && source.inputHash === run.input_hash });
   } catch (error) { return authErrorResponse(error) || json({ error: "Extraction status unavailable" }, 503); }
 }
 export async function POST(request: Request) {
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
     const limited = await requestBudgetResponse(userId, "ai"); if (limited) return limited;
     const run = await queueKnowledgeRun(source, provider.provider, provider.model);
     if (run.status === "succeeded") return json({ runId: run.id, status: run.status });
+    if (knowledgeAuthenticationBlocked(run.error_code)) return json({ runId: run.id, status: run.status, error: "Extraction is paused until the provider connection is repaired and the owner authorizes recovery" }, 409);
     if (run.attempts >= 3) return json({ runId: run.id, status: "failed", error: "Extraction attempt limit reached for this source and pipeline version" }, 409);
     try { await dispatchKnowledgeExtraction(run.id); } catch { /* Durable queued run is reconciled; never claim delivery. */ }
     return json({ runId: run.id, status: run.status, message: "Extraction saved for background processing", coverage: "Up to eight text chunks, 1,200 characters each; no student understanding is inferred" }, 202);

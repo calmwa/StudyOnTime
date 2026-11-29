@@ -48,14 +48,26 @@ export async function knowledgeSource(userId: string, documentId: string, window
 }
 export interface KnowledgeRun { window_index: number | null; id: string; user_id: string; course_id: string; document_id: string; pipeline: string; source_hash: string; input_hash: string; provider: string; model: string; status: string; automatic_revision: number | null; automatic_domain: string | null; attempts: number; lease_token: string | null; lease_until: Date | string | null; created_at: Date | string; error_code: string | null; }
 export async function knowledgeRun(id: string) { return (await knowledgeQuery<KnowledgeRun>("SELECT * FROM knowledge_extraction_runs WHERE id=?", [id]))[0] || null; }
+export const knowledgeRecoveryId = (id: string) => knowledgeId(id, "owner-recovery-v1");
+export const knowledgeSourceRunId = (source: KnowledgeSource, provider: string, model: string) => knowledgeId(source.userId, source.documentId, source.hash, source.inputHash, source.pipeline || KM_PIPELINE, provider, model);
 export async function queueKnowledgeRun(source: KnowledgeSource, provider: string, model: string, automatic?: { revision: number; domain: string }) {
-  const id = knowledgeId(source.userId, source.documentId, source.hash, source.inputHash, source.pipeline || KM_PIPELINE, provider, model);
+  const originalId = knowledgeSourceRunId(source, provider, model);
+  const recovery = await knowledgeRun(knowledgeRecoveryId(originalId));
+  const id = recovery?.id || originalId;
   await batch([insert("knowledge_extraction_runs", { id, user_id: source.userId, course_id: source.courseId, document_id: source.documentId, source_hash: source.hash, input_hash: source.inputHash, pipeline: source.pipeline || KM_PIPELINE, window_index: source.windowIndex ?? null, provider, model, status: "queued", automatic_revision: automatic?.revision ?? null, automatic_domain: automatic?.domain ?? null, attempts: 0, created_at: new Date() })]);
-  await knowledgeWrite("UPDATE knowledge_extraction_runs SET status='queued',error_code=NULL,automatic_revision=?,automatic_domain=? WHERE id=? AND status IN ('failed','cancelled') AND attempts<3", [automatic?.revision ?? null, automatic?.domain ?? null, id]);
+  await knowledgeWrite("UPDATE knowledge_extraction_runs SET status='queued',error_code=NULL,automatic_revision=?,automatic_domain=? WHERE id=? AND status IN ('failed','cancelled') AND attempts<3 AND (error_code IS NULL OR error_code!='provider_authentication_failed')", [automatic?.revision ?? null, automatic?.domain ?? null, id]);
   // Chunk replacement can legitimately cascade away evidence. A successful run
   // is reusable only while its published artifacts still exist; an empty valid
   // extraction (result_count=0) remains a cache hit.
   await knowledgeWrite("UPDATE knowledge_extraction_runs SET status=CASE WHEN attempts<3 THEN 'queued' ELSE 'failed' END,error_code='artifacts_withdrawn' WHERE id=? AND status='succeeded' AND (SELECT COUNT(*) FROM knowledge_evidence e WHERE e.run_id=knowledge_extraction_runs.id)<COALESCE(result_count,0)", [id]);
+  return (await knowledgeRun(id))!;
+}
+/** One separately budgeted manual recovery, without changing the original run.
+ * Caller enforces owner authority. Only legacy/manual runs are supported here. */
+export async function recoverKnowledgeRun(run: KnowledgeRun, source: KnowledgeSource) {
+  if (run.id !== knowledgeSourceRunId(source, run.provider, run.model) || run.course_id !== source.courseId || run.window_index != null || run.automatic_revision != null || run.status !== "failed" || !["provider_authentication_failed", "provider_unavailable", "provider_request_failed", "provider_timeout", "extraction_failed"].includes(run.error_code || "") || (run.attempts < 3 && run.error_code !== "provider_authentication_failed")) return null;
+  const id = knowledgeRecoveryId(run.id);
+  await batch([insert("knowledge_extraction_runs", { id, user_id: run.user_id, course_id: run.course_id, document_id: run.document_id, source_hash: run.source_hash, input_hash: run.input_hash, pipeline: run.pipeline, window_index: null, provider: run.provider, model: run.model, status: "queued", automatic_revision: null, automatic_domain: null, attempts: 0, created_at: new Date() })]);
   return (await knowledgeRun(id))!;
 }
 export async function finishKnowledgeRun(id: string, token: string, code: string, terminal = false) {
@@ -147,7 +159,12 @@ export async function exportKnowledgeMirror(userId: string) {
   const automation = await knowledgeQuery("SELECT course_id,domain,enabled,revision FROM knowledge_automation WHERE user_id=? ORDER BY course_id LIMIT 101", [userId]);
   const { knowledgePracticeHistory } = await import("./knowledge-mirror-practice");
   const practice = await knowledgePracticeHistory(userId);
-  return { graphs, practice, automation: automation.slice(0, 100), truncated: practice.truncated || automation.length > 100 || courses.length > 100 || graphs.some(graph => graph.truncated), scope: "Currently accessible evidence-backed projections; paused/unavailable sources omitted" };
+  const { exportPracticeWork } = await import("./knowledge-practice-work");
+  const practiceWork = await exportPracticeWork(userId, practice.attempts.map(attempt => attempt.id));
+  const { exportPracticeControls, exportSupersededPractice } = await import("./knowledge-practice-controls");
+  const practiceControls = await exportPracticeControls(userId), supersededPractice = await exportSupersededPractice(userId);
+  const supersededWork = await exportPracticeWork(userId,supersededPractice.attempts.map(attempt=>attempt.id));
+  return { graphs, practice, practiceWork, practiceControls, supersededPractice, supersededWork, automation: automation.slice(0, 100), truncated: practice.truncated || practiceControls.truncated || supersededPractice.truncated || automation.length > 100 || courses.length > 100 || graphs.some(graph => graph.truncated), scope: "Currently accessible evidence-backed projections; paused/unavailable sources omitted; superseded originals separately labeled" };
 }
 
 export { batch as knowledgeBatch };

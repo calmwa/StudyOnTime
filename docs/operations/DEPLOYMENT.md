@@ -1,8 +1,24 @@
-# StudyOnTime deployment overview
+# StudyOnTime deployment
 
-This page summarizes the hosted configuration. Follow the deployment platform's current documentation for account-specific setup and deployment steps.
+## Repository publication and live deployment
 
-Import the GitHub repository into Vercel as a Next.js project. The repository already specifies `npm ci` and `npm run build`. Select Node.js 22 to match package.json.
+Read-only Vercel project inspection on **November 29, 2026** confirmed the following in the checked `calmwa` team. No environment values were requested and no hosted setting changed.
+
+| Target | Current Git connection | What a push means |
+| --- | --- | --- |
+| Public review repository, `calmwa/StudyOnTime` | No connected Vercel project found; repository-filtered project listing was complete | Push/merge runs the repository's read-only GitHub checks; it does not update the live site under this wiring |
+| Live Vercel project, `canvas-update` | Separate `calmwa/canvas-update` repository, production branch `main` | A push/merge to that production branch can trigger a live deployment |
+| Vercel project, `studyontime-staging` | No Git link | Publishing the public repository does not upload or deploy staging |
+
+Vercel's [GitHub integration](https://vercel.com/docs/git/vercel-for-github) creates deployments from a connected repository; production-branch changes can update production domains. GitHub Actions in this repository contains verification jobs, not deployment jobs. This observation is scoped to the inspected team and current configuration; recheck if someone connects a project or changes the live source.
+
+Source publication does not apply SQL migrations, configure providers, enable hosted features or prove that the reviewed code is live. Updating the separate live repository, changing production settings, deploying and migrating a hosted database remain separate authorized actions.
+
+## Hosted setup
+
+For the complete ordered setup, follow [the Vercel launch guide](VERCEL-LAUNCH.md).
+
+For an explicitly authorized new hosted target, import the intended GitHub repository into Vercel as a Next.js project. The public review repository is currently unlinked. The repository already specifies `npm ci` and `npm run build`. Select Node.js 22 to match package.json.
 
 Configure these in Vercel's Production environment (local env files are not uploaded):
 
@@ -15,7 +31,7 @@ Configure these in Vercel's Production environment (local env files are not uplo
 
 Leave `LOCAL_DEV_MODE` and `AUTH_DEV_USER_ID` unset in production.
 
-Run `npm run check:deployment` with production settings. Run `npm run db:deploy` against the intended production database in the release process before serving traffic. The build generates Prisma's client but does not apply database migrations.
+Run `npm run check:deployment` with production settings. Run `npm run db:deploy` against the intended production database in the release process before serving traffic. The build invokes `scripts/deploy-production-db.cjs`: when `VERCEL_ENV=production`, it runs `prisma migrate deploy` before compilation and stops on failure; previews skip that migration hook. Use `npm run check:ci:build` for isolated compilation without hosted hooks.
 
 Verify connections using `npm run check:database -- --production` and `npm run check:services -- --production`. The service check uploads and removes a disposable object and calls the AI provider. After deploying, test real Clerk sign-in, Canvas sync, assignment descriptions/deadlines/points, uploads, and AI. Local fixture tests do not verify live credentials or institution access.
 

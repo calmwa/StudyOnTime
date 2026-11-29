@@ -1,6 +1,6 @@
 # Knowledge Mirror architecture
 
-This page describes how Knowledge Mirror fits into the StudyOnTime application. Phase labels refer to Knowledge Mirror, not the overall platform.
+Audit: October 21, 2026. StudyOnTime is the requested product name; the checkout/package still uses Academic Copilot / `canvas-coursepilot`. This work extends that application without a rename or replacement. Phase labels below refer to Knowledge Mirror, not platform P0–P8.
 
 ## Existing architecture and evidence
 
@@ -15,9 +15,9 @@ This page describes how Knowledge Mirror fits into the StudyOnTime application. 
 | Retrieval/tutoring | `lib/study-retrieval.ts`, `lib/study-semantic.ts`, `lib/study-answer.ts`, `app/api/study/workspace/route.ts` | Lexical/optional Vector retrieval, saved assignment chat, quotation validation. Recorded live follow-up/arithmetic failures remain unresolved; no new quality pass is implied. |
 | Providers/budgets | `lib/ai.ts`, `lib/request-budget.ts`, `lib/study-usage.ts`, `lib/study-cost.ts` | OpenAI/Gemini/Ollama adapter, structured-output option, shared request/attempt and conservative monetary reservations. Reservations are not student billing. |
 | Jobs | `lib/inngest/client.ts`, `lib/inngest/study-functions.ts`, `app/api/inngest/route.ts` | Durable import/index/reconciliation functions with signature checking; hosted execution remains separately unverified. |
-| Tests/release | `tests/`, `scripts/check-study-mysql.cjs`, `package.json` | Unit, isolated SQLite, disposable MySQL and browser workflows. Review scripts and environment requirements before running service-backed checks. |
+| Tests/release | `tests/`, `scripts/check-study-mysql.cjs`, `docs/archive/2026-11/STUDY-BUDDY-LOCAL-CHECKS.md` | Unit, isolated SQLite, disposable MySQL and browser workflows. `npm run build` contains database/deployment hooks; compilation-only checks invoke Next directly. |
 
-The table describes repository structure and implemented integration points. Feature flags, service availability, and deployment configuration determine which capabilities are active in a given environment.
+The working tree contains substantial existing uncommitted P1/P2/import/cost work. Preserve it. Historical local/service checks are not fresh hosted verification. The new owner request authorizes developing Knowledge Mirror earlier than the previous P8 personalization sequence; it does not authorize release, billing, collaboration, or abandoning assignment-first workflows.
 
 ## Phase 1 decision (foundation implemented; see validation in the plan)
 

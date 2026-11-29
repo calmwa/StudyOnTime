@@ -5,7 +5,8 @@ node_modules/
 .next-local-browser-*/
 .next-local-*
 .agents/
-research/
+/research/
+studyontime/
 .local-test/
 .env*
 !.env.example
@@ -19,3 +20,6 @@ academic_copilot.db*
 playwright-report/
 test-results/
 .DS_Store
+
+/.codex/
+/tooling/

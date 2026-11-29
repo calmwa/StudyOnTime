@@ -24,6 +24,17 @@ export const importCourseMaterials = inngest.createFunction({
       if (material?.status==="ready" && material.documentId) await dispatchStudyIndex(material.documentId);
     }
   });
+  await step.run("prepare-module-associations", async () => {
+    const { moduleLinksEnabled, refreshStudyModuleLinks } = await import("../study-module-links");
+    if (!moduleLinksEnabled()) return { paused: true };
+    const { getStudyImport } = await import("../study-import-store");
+    const record = await getStudyImport(courseId);
+    if (!record?.enabled || record.runId !== runId) return { canceled: true };
+    const { consumeRequestBudget } = await import("../request-budget");
+    if (await consumeRequestBudget(record.userId, "canvas")) return { limited: true };
+    try { return await refreshStudyModuleLinks(record.userId, courseId); }
+    catch { return { failed: true }; } // Optional discovery never blocks usable PDFs.
+  });
   await step.run("complete-import", () => finishStudyImport(courseId,runId));
   await step.run("queue-knowledge-extraction", async () => {
     try { return await (await import("../knowledge-mirror-automation")).scanKnowledgeAutomation(courseId); } catch { return { failed: true }; }

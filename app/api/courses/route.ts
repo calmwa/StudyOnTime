@@ -66,6 +66,8 @@ export async function GET(request: Request) {
     }
 
     const courses = db.prepare("SELECT * FROM courses WHERE user_id = ? AND is_hidden = 0 ORDER BY code ASC").all(userId) as any[];
+    // Memory choices belong to the explicit inspector/export, not dashboard data.
+    for (const course of courses) { delete course.study_memory_json; delete course.study_memory_revision; delete course.canvas_snapshot_connection; }
     const allCategories = db.prepare("SELECT * FROM assignment_categories WHERE user_id = ?").all(userId) as any[];
     const allAssignments = db.prepare("SELECT * FROM assignments WHERE user_id = ? ORDER BY due_at ASC").all(userId) as any[];
     const allTasks = db.prepare("SELECT * FROM study_tasks WHERE user_id = ? ORDER BY scheduled_date ASC").all(userId) as any[];

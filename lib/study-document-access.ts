@@ -3,11 +3,12 @@ import { prisma } from "./prisma";
 
 /** Also reject imported sources after a school change or opt-out, before the next sync. */
 export async function studyDocumentScope(userId: string, courseId?: string): Promise<Prisma.DocumentWhereInput> {
-  const settings = await prisma.userSettings.findUnique({ where: { userId }, select: { canvasDomain: true, encryptedCanvasToken: true } });
-  return { userId, ...(courseId ? { courseId } : {}), studyAvailable: true, OR: [
-    { materialId: null },
-    ...(settings?.encryptedCanvasToken ? [{ material: { is: { userId, status: "ready", course: { studyImport: { is: { userId, enabled: true, domain: settings.canvasDomain || "" } } } } } }] : []),
-  ] };
+  // Resolve the exact current material/document pair. A relation's ready status
+  // alone also matches obsolete document versions attached to that material.
+  const imported = await prisma.$queryRawUnsafe<{id:string}[]>(`SELECT d.id FROM documents d WHERE d.user_id=? ${courseId ? "AND d.course_id=?" : ""} AND d.material_id IS NOT NULL AND ${STUDY_DOCUMENT_SQL}`, userId, ...(courseId ? [courseId] : []));
+  return { userId, ...(courseId ? {courseId} : {}), studyAvailable:true,
+    OR:[{materialId:null},{materialId:{not:null},id:{in:imported.map(document=>document.id)}}] };
+
 }
 // The enclosing query must bind d.user_id/course_id to the authenticated owner.
 export const STUDY_DOCUMENT_SQL = `d.study_available=1 AND (d.material_id IS NULL OR EXISTS (

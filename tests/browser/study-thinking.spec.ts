@@ -1,0 +1,44 @@
+import { test, expect } from "@playwright/test";
+
+for (const reduced of [false, true]) test(`AI waiting state rotates quips and respects motion preferences (${reduced ? "reduced" : "normal"})`, async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+  const courses = (await (await request.get("/api/courses")).json()).courses;
+  const assignment = courses.flatMap((course: { assignments: { id: string }[] }) => course.assignments)[0];
+  const original = await (await request.get(`/api/study/workspace?assignment=${assignment.id}`)).json();
+  const context = { ...original, sources: [{ id: "thinking-source", hash: "fixture-hash", name: "Fictional source.pdf" }], state: { ...original.state, sourceIds: ["thinking-source"], messages: [] } };
+  await page.route("**/api/study/workspace?*", route => route.fulfill({ json: context }));
+  let writes = 0, release: (() => void) | undefined;
+  await page.route("**/api/study/workspace", async route => {
+    writes++;
+    const body = route.request().postDataJSON();
+    if (!body.query && !body.action) return route.fulfill({ json: context });
+    await new Promise<void>(resolve => { release = resolve; });
+    await route.fulfill({ status: 503, json: { error: "Controlled answer outage" } });
+  });
+  await page.goto(`/study?assignment=${assignment.id}`);
+  await page.getByLabel("Ask about this assignment", { exact: true }).fill("Explain this fictional concept");
+  await page.clock.install();
+  await page.getByRole("button", { name: "Ask Study Buddy", exact: true }).click();
+  const status = page.getByRole("status").filter({ hasText: "Study Buddy is thinking. Your answer will appear here." });
+  await expect(status).toBeVisible();
+  await expect(status.getByText("Untangling the academic spaghetti.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thinking…", exact: true })).toBeDisabled();
+  const animation = await status.locator("i").first().evaluate(element => getComputedStyle(element).animationName);
+  expect(animation === "none").toBe(reduced);
+  await page.clock.fastForward(6500);
+  await expect(status.getByText(reduced ? "Untangling the academic spaghetti." : "The footnotes are having a quick meeting.", { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: `.local-test/study-thinking-${reduced ? "reduced" : "normal"}.png`, fullPage: true, animations: "disabled" });
+  release!();
+  await expect(page.getByRole("alert").filter({ hasText: "Controlled answer outage" })).toBeVisible();
+  await expect(status).toHaveCount(0);
+  await expect(page.getByLabel("Ask about this assignment", { exact: true })).toHaveValue("Explain this fictional concept");
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Save source selection", exact: true }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Ask Study Buddy", exact: true })).toBeEnabled();
+  await expect(status).toHaveCount(0);
+  expect(writes).toBe(2);
+});

@@ -4,7 +4,7 @@ test("assignment practice opens read-only, preserves retry identity and shows sa
  const courses=(await (await request.get("/api/courses")).json()).courses;
  const assignment=courses.flatMap((course:{assignments:{id:string}[]})=>course.assignments||[])[0];
  let writes=0,withdrawn=false;
- const identities:string[]=[],attempts:{id:string;result:{earnedPoints:number;possiblePoints:number;score:number};createdAt:string}[]=[];
+ const identities:string[]=[],attempts:{id:string;rubricId:string;result:{earnedPoints:number;possiblePoints:number;score:number};createdAt:string}[]=[];
  const item={rubricId:"c".repeat(64),rubricVersion:"v1",itemVersion:"item-v1",title:"Fictional force practice",questions:[{criterionId:"method",prompt:"Choose a method",kind:"choice",options:[{id:"a",label:"Method A"},{id:"b",label:"Method B"}]},{criterionId:"force",prompt:"Enter the force",kind:"numeric"}],source:{documentName:"Fictional lecture.pdf",page:2,quote:"Use the lecture method to calculate force.",url:"/api/study/source?id=fixture&hash=v1&page=2"}};
  await page.route(/\/api\/knowledge-mirror\/practice\/items\?/,route=>route.fulfill({json:{items:withdrawn?[]:[item],truncated:false}}));
  await page.route(/\/api\/knowledge-mirror\/practice\?/,route=>route.fulfill({json:{attempts:withdrawn?[]:attempts,truncated:false}}));
@@ -12,13 +12,16 @@ test("assignment practice opens read-only, preserves retry identity and shows sa
   writes++;const body=route.request().postDataJSON();identities.push(body.response.requestId);
   expect(body.response.answers).toContainEqual({criterionId:"force",value:8,unit:"N"});
   if(writes<3)return route.fulfill({status:503,json:{error:"Controlled save failure"}});
-  attempts.push({id:"attempt",result:{earnedPoints:3,possiblePoints:4,score:0.75},createdAt:"2026-10-27T12:00:00.000Z"});
+  attempts.push({id:"attempt",rubricId:item.rubricId,result:{earnedPoints:3,possiblePoints:4,score:0.75},createdAt:"2026-10-27T12:00:00.000Z"});
   return route.fulfill({status:201,json:{status:"recorded"}});
  });
  await page.goto(`/study?assignment=${assignment.id}`);
  const panel=page.getByRole("region",{name:"Assignment practice"});
  await panel.getByRole("button",{name:"Open practice"}).click();
  await expect(panel.getByText("Fictional force practice",{exact:true})).toBeVisible();expect(writes).toBe(0);
+ const sourceDetails=panel.locator("details").filter({has:page.locator("summary",{hasText:"Source · Fictional lecture.pdf"})});
+ await expect(panel.getByRole("link",{name:"Fictional lecture.pdf · PDF page 2"})).not.toBeVisible();
+ await sourceDetails.locator("summary").focus();await page.keyboard.press("Enter");
  await expect(panel.getByRole("link",{name:"Fictional lecture.pdf · PDF page 2"})).toHaveAttribute("href",/hash=v1.*#page=2/);
  await panel.getByLabel("Choose a method",{exact:true}).selectOption("a");
  await panel.getByLabel("Enter the force",{exact:true}).fill("8");
@@ -31,6 +34,8 @@ test("assignment practice opens read-only, preserves retry identity and shows sa
  await panel.getByLabel("Choose a method",{exact:true}).selectOption("b");
  await panel.getByRole("button",{name:"Submit practice"}).click();
  await expect(panel.getByText(/3\/4 points/)).toBeVisible();expect(identities[2]).not.toBe(identities[1]);
+ const history=panel.locator("details").filter({has:page.locator("summary",{hasText:"Saved practice attempts"})});
+ await expect(history.locator("li")).toContainText("Fictional force practice");
  expect(writes).toBe(3);
  withdrawn=true;await panel.getByRole("button",{name:"Refresh practice"}).click();
  await expect(panel.getByText("No reviewed practice is available for this assignment yet.")).toBeVisible();

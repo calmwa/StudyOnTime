@@ -28,7 +28,7 @@ test("Canvas partial responses, retries, rollback, omitted grades and large cour
       if (mode === 'pages' && !url.searchParams.has('page')) return Response.json([course], { headers: { link: '<https://canvas.example.edu/api/v1/courses?page=2>; rel="next"' } });
       if (mode === 'pages') return Response.json([{ ...course, id: 702 }]);
       if (mode === 'inaccessible-course') return Response.json([course, { id: 799 }]);
-      return Response.json([{ ...course, name: ['malformed', 'rollback'].includes(mode) ? 'Should not persist' : course.name }]);
+      return Response.json([{ ...course, name: ['malformed', 'rollback'].includes(mode) ? 'Valid updated course title' : course.name }]);
     }
     if (url.pathname.endsWith('assignment_groups')) {
       const group: any = { id: 702, name: 'Projects', group_weight: 100, assignments: [assignment] };
@@ -55,7 +55,7 @@ test("Canvas partial responses, retries, rollback, omitted grades and large cour
       const result = await sync();
       assert.equal(result.syncedCoursesCount, 0); assert.ok(result.errors.length);
       assert.equal(current().name, assignment.name); assert.equal(current().score_received, 85);
-      assert.equal((db.prepare('SELECT name FROM courses WHERE user_id = ?').get(user) as any).name, course.name);
+      assert.equal((db.prepare('SELECT name FROM courses WHERE user_id = ?').get(user) as any).name, failure === 'malformed' ? 'Valid updated course title' : course.name, 'valid course metadata is independent of the failed gradebook');
       assert.equal((db.prepare('SELECT last_synced_at FROM user_settings WHERE user_id = ?').get(user) as any).last_synced_at, old);
       const before = calls;
       await syncCanvasToDatabase('fixture-token', 'https://canvas.example.edu', undefined, user, false);
@@ -66,7 +66,7 @@ test("Canvas partial responses, retries, rollback, omitted grades and large cour
     mode = 'rollback';
     db.exec("CREATE TRIGGER reject_fixture BEFORE UPDATE ON assignments BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
     assert.ok((await sync()).errors.length);
-    assert.equal((db.prepare('SELECT name FROM courses WHERE user_id = ?').get(user) as any).name, course.name);
+    assert.equal((db.prepare('SELECT name FROM courses WHERE user_id = ?').get(user) as any).name, 'Valid updated course title', 'a failed assignment write retains separately saved course metadata');
     db.exec('DROP TRIGGER reject_fixture');
     mode = 'rate-limit'; attempts = 0;
     assert.equal((await fetchCanvasCourses('fixture-token', 'https://canvas.example.edu')).length, 1); assert.equal(attempts, 2);

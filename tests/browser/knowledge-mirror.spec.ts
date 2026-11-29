@@ -1,6 +1,55 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { assessKnowledgePractice } from "../../lib/knowledge-mirror-assessment";
+import { deriveKnowledgeProfile } from "../../lib/knowledge-mirror-profile";
 const concept = "a".repeat(64), other = "b".repeat(64);
 const graph = (courseId: string, count = 2) => ({ courseId, nodes: Array.from({ length: count }, (_, index) => ({ id: index === 0 ? concept : index === 1 ? other : String(index).padStart(64, "0"), name: index === 0 ? "Chain rule" : index === 1 ? "Backpropagation" : `Concept ${index}`, progress: { status: "introduced", reason: "Recorded student interaction; understanding has not been assessed" } })), edges: [{ id: "edge", from: concept, to: other, type: "prerequisite_of", reviewStatus: "unreviewed" }], evidence: [{ id: "evidence", conceptId: concept, relationId: null, documentId: "fictional-source", documentName: "Fictional lecture.pdf", hash: "fictional-version", page: 2, quote: "The Chain rule is a prerequisite of Backpropagation.", confidence: "high", sourceUrl: "/api/study/source?id=fictional-source&hash=fictional-version&page=2" }, { id: "relation-evidence", conceptId: null, relationId: "edge", page: 2, quote: "The Chain rule is a prerequisite of Backpropagation.", sourceUrl: "/api/study/source?id=fictional-source&hash=fictional-version&page=2" }], events: [{ id: "event", conceptId: concept, kind: "asked", occurredAt: "2026-10-21T12:00:00.000Z", verified: false }], truncated: count > 100, coverage: "Up to eight text chunks; diagrams are not assessed", version: "fictional" });
+
+test("profile explains strengths, review signals and limited evidence with accessible source and study actions", async ({ page, request }) => {
+  test.skip(process.env.KNOWLEDGE_MIRROR_ENABLED !== "true", "Run with KNOWLEDGE_MIRROR_ENABLED=true");
+  const courses = (await (await request.get("/api/courses")).json()).courses;
+  const course = courses.find((item: { assignments: unknown[] }) => item.assignments.length), assignment = course.assignments[0];
+  const base = graph(course.id, 5);
+  const snapshot = { ...base, evidence: base.nodes.map((node, index) => ({ ...base.evidence[0], id: `profile-evidence-${index}`, conceptId: node.id })),
+    events: [{ id: "difficulty", conceptId: base.nodes[4].id, kind: "self_report_struggling" as const, occurredAt: "2026-11-04T12:00:00Z", verified: false }] };
+  let clock = 0;
+  const attempt = (index: number, value: string) => {
+    const itemId = `profile-item-${clock++}`, node = snapshot.nodes[index], evidenceId = snapshot.evidence[index].id;
+    const result = assessKnowledgePractice({ id: itemId, version: "v1", itemId, itemVersion: "v1", userId: "fixture", courseId: course.id, assignmentId: assignment.id, reviewStatus: "reviewed", criteria: [{ id: "method", outcomeId: "application", conceptId: node.id, evidenceId, points: 1, rule: { kind: "choice", options: ["a", "b"], correct: "b" } }] },
+      { requestId: randomUUID(), rubricVersion: "v1", itemVersion: "v1", answers: [{ criterionId: "method", value }] },
+      { userId: "fixture", courseId: course.id, assignmentId: assignment.id, itemId, itemVersion: "v1", evidence: [{ id: evidenceId, conceptId: node.id }] });
+    if (result.status !== "scored") throw new Error("Invalid browser fixture");
+    return { id: result.attemptId, result, createdAt: `2026-11-0${clock}T12:00:00Z` };
+  };
+  const profile = deriveKnowledgeProfile(snapshot, { attempts: [attempt(0, "b"), attempt(0, "b"), attempt(0, "b"), attempt(1, "a"), attempt(2, "b")], truncated: false });
+  let withdrawn = false, failed = false, posts = 0;
+  page.on("request", request => { if (request.method() === "POST") posts++; });
+  await page.route("**/api/knowledge-mirror/graph?*", route => failed ? route.fulfill({ status: 503, json: { error: "Controlled graph outage" } }) : route.fulfill({ json: withdrawn ? { ...snapshot, nodes: [], edges: [], evidence: [], events: [], profile: deriveKnowledgeProfile({ nodes: [], evidence: [], events: [], truncated: false }, { attempts: [], truncated: false }) } : { ...snapshot, profile } }));
+  await page.goto(`/knowledge-mirror?courseId=${course.id}&assignment=${assignment.id}`);
+  const panel = page.getByRole("region", { name: "Strengths and areas to review", exact: true });
+  await expect(panel).toContainText("Provisional signals");
+  await expect(panel.getByRole("region", { name: "Strengths in practice", exact: true })).toContainText("Chain rule");
+  await expect(panel.getByRole("region", { name: "Areas to review", exact: true })).toContainText("Backpropagation");
+  await expect(panel.getByRole("region", { name: "Areas to review", exact: true })).toContainText("You reported difficulty");
+  await expect(panel.getByRole("region", { name: "Building evidence", exact: true })).toContainText("Concept 2");
+  await expect(panel.getByRole("region", { name: "Not yet assessed", exact: true })).toContainText("Concept 3");
+  await panel.locator("summary").click(); await expect(panel).toContainText("Skipped parts and repeated attempts");
+  const inspect = panel.getByRole("button", { name: "Inspect practice evidence for Chain rule", exact: true });
+  await inspect.focus(); await page.keyboard.press("Enter");
+  const details = page.getByRole("region", { name: "Concept details", exact: true });
+  await expect(details).toBeFocused();
+  await expect(details.getByRole("link", { name: "Study this concept", exact: true })).toHaveAttribute("href", new RegExp(`assignment=${assignment.id}.*concept=${concept}`));
+  await expect(panel.getByRole("region", { name: "Strengths in practice", exact: true }).getByRole("link")).toHaveAttribute("href", /hash=fictional-version.*#page=2/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: ".local-test/knowledge-mirror/profile-mobile.png", fullPage: true });
+  failed = true; await page.getByRole("button", { name: "Refresh graph", exact: true }).click();
+  await expect(panel).toHaveCount(0); await expect(page.getByRole("alert").filter({ hasText: "Controlled graph outage" })).toBeVisible();
+  failed = false; withdrawn = true; await page.getByRole("button", { name: "Refresh graph", exact: true }).click();
+  await expect(panel).toContainText("No provisional strengths yet");
+  await expect(panel.getByRole("button", { name: "Inspect practice evidence for Chain rule", exact: true })).toHaveCount(0);
+  await expect(details).toHaveCount(0); expect(posts).toBe(0);
+});
 
 test("course graph supports keyboard inspection, bounded views, withdrawal and explicit assignment handoff", async ({ page, request }) => {
   test.skip(process.env.KNOWLEDGE_MIRROR_ENABLED !== "true", "Run with KNOWLEDGE_MIRROR_ENABLED=true; default release stays off");
@@ -95,6 +144,7 @@ test("difficulty reports are explicit, retries keep identity and review suggesti
   await page.route("**/api/knowledge-mirror/recommendations?*", route => route.fulfill({json:{assignmentId:assignment.id,courseId:course.id,dueAt:null,deadlineReason:"No due date provided; choose when to review.",truncated:false,suggestions:cleared?[]:[{conceptId:concept,name:"Chain rule",reason:"You reported difficulty with this concept. This is your self-report, not an assessment of understanding.",association:"The concept is explicitly mentioned in this assignment's instructions.",signalEventId:"self-report",signalOccurredAt:"2026-10-21T12:00:00Z",basis:"self_report",evidence:graph(course.id).evidence[0]}]}}));
   cleared = false;
   await page.goto(`/study?assignment=${assignment.id}`);
+  await page.locator("summary").filter({hasText:/^Concepts to review$/}).click();
   const reviews = page.getByRole("region", {name:"Suggested concept review"});
   await expect(reviews).toContainText("You reported difficulty");
   await expect(reviews).toContainText("explicitly mentioned");
@@ -119,7 +169,7 @@ test("extraction recovery reads bounded status pages and retries only after an e
     expect(ids.length).toBeLessThanOrEqual(10);
     if(withdrawn) return route.fulfill({status:404,json:{error:"A source is no longer available. Refresh the workspace."}});
     if(queued)queuedReads++;
-    return route.fulfill({json:{courseId:course.id,configured:true,documents:ids.map(id=>({documentId:id,runId:"fixture-run",status:id==="recovery-0"?(queued?(queuedReads>1?"succeeded":"queued"):"failed"):"failed",remainingAttempts:id==="recovery-1"?0:2,attempts:id==="recovery-1"?3:1,canRequest:id==="recovery-0"&&!queued,hasPreviousRun:true,errorCode:null}))}});
+    return route.fulfill({json:{courseId:course.id,configured:true,documents:ids.map(id=>({documentId:id,runId:"fixture-run",status:id==="recovery-0"?(queued?(queuedReads>1?"succeeded":"queued"):"failed"):"failed",remainingAttempts:id==="recovery-1"?0:2,attempts:id==="recovery-1"?3:1,canRequest:id==="recovery-0"&&!queued,hasPreviousRun:true,errorCode:id==="recovery-2"?"provider_authentication_failed":null}))}});
   });
   await page.route("**/api/knowledge-mirror/extractions",route=>{
     expect(route.request().method()).toBe("POST");expect(route.request().postDataJSON()).toEqual({documentId:"recovery-0"});posts++;queued=true;
@@ -131,6 +181,8 @@ test("extraction recovery reads bounded status pages and retries only after an e
   expect(posts).toBe(0);await expect(page.getByRole("checkbox",{name:"Recovery 0.pdf",exact:true})).not.toBeChecked();
   await expect(panel.getByText("Attempt limit reached.",{exact:false})).toBeVisible();
   await expect(panel.getByRole("button",{name:"Retry extraction for Recovery 1.pdf",exact:true})).toHaveCount(0);
+  await expect(panel.getByText("The AI provider connection needs repair.",{exact:false})).toBeVisible();
+  await expect(panel.getByRole("button",{name:"Retry extraction for Recovery 2.pdf",exact:true})).toHaveCount(0);
   await panel.getByRole("button",{name:"Retry extraction for Recovery 0.pdf",exact:true}).click();
   await expect(panel.getByText("Queued for background processing",{exact:true})).toBeVisible();
   await expect(panel.getByText("Extracted within the stated coverage",{exact:true})).toBeVisible();

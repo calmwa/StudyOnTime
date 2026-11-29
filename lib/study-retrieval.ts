@@ -1,7 +1,7 @@
 /** Bounded lexical baseline. Keep this separate from legacy RAG and benchmark
  * semantic retrieval against it before enabling a managed index. */
 export interface StudyRetrievalChunk { id: string; document_id: string; content: string; score: number; }
-const stop = new Set("the a an and or but if then than for from with into onto in on at of to is are was were be been this that these those it its as by about how what when where why who which i me my you your can could should would do does did please tell explain more example give use using used says say lecture slides slide notes assignment section help start approach need".split(" "));
+const stop = new Set("the a an and or but if then than for from with into onto in on at of to is are was were be been this that these those it its as by about how what when where why who which i me my you your can could should would do does did please tell explain more example give use using used says say lecture slides slide notes assignment homework section help start approach need".split(" "));
 const symbols: Record<string,string> = { "σ":"sigma", "τ":"tau", "δ":"delta", "ω":"omega", "ρ":"rho", "ε":"epsilon", "θ":"theta" };
 export function studyTerms(text: string) {
   return [...new Set((text.toLowerCase().replace(/[στδωρεθ]/g,s => ` ${symbols[s]} `).match(/[\p{L}\p{N}]+/gu) || []).filter(t => t.length > 1 && !stop.has(t)).map(t => t.length > 4 && t.endsWith("s") && !t.endsWith("ss") ? t.slice(0,-1) : t))];

@@ -16,6 +16,7 @@ test("quiz routes enforce isolation, reject empty context, and recover from inva
     const route = await import("../../app/api/rag/quiz/route");
     replace(prisma.user, "upsert", async () => ({}));
     replace(prisma, "$executeRaw", async () => 1);
+    replace(prisma, "$queryRawUnsafe", async () => []);
     replace(prisma, "$transaction", async (run: any) => run({ $executeRaw: async () => 1, $queryRaw: async () => [{ count: 1 }] }));
     replace(prisma.course, "findFirst", async ({ where }: any) => where.userId === "quiz-owner" ? { code: "CS", name: "Algorithms" } : null);
     replace(prisma.userSettings, "findUnique", async () => null);
