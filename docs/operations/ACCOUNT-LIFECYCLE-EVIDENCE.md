@@ -1,0 +1,67 @@
+# Account and source lifecycle evidence
+
+**Date:** 2026-11-19. **Backlog gate:** SOT-M1-006, master milestone M1. **State:** local evidence assembled; lifecycle release acceptance remains open.
+
+The existing application has tenant-scoped export/deletion, private source access checks and worker publication fences. This audit found no newly reproduced P0 access defect. It does not establish complete erasure, identity-provider deletion, successful hosted cleanup, or safety of every concurrent account-deletion interleaving. No runtime code, production configuration, deployment, commit or push was changed for this audit.
+
+## Fresh local verification
+
+Seven existing integration files passed on Node 22.23.2: **21 tests passed, zero failures/skips, 4.44 seconds**. The run used a fresh source/dependency copy, temporary SQLite databases and local private storage; provider/Canvas calls were controlled fixtures. The source copy excluded environment files, existing uploads and generated/private artifacts. Application environment came from `ciEnvironment("--checks", snapshot, { HOME, PATH })` in [the isolated runner](../../scripts/check-ci.cjs), with no inherited provider/database credentials. Temporary source, databases and files were removed afterward. No account database, paid model, hosted storage/vector service or deployment was used.
+
+Exact test selection, executed from the isolated copy:
+
+```sh
+node --import <snapshot>/node_modules/tsx/dist/loader.mjs --test --test-concurrency=2 \
+  tests/integration/local-workflows.test.ts \
+  tests/integration/study-imports.test.ts \
+  tests/integration/study-semantic.test.ts \
+  tests/integration/knowledge-mirror.test.ts \
+  tests/integration/knowledge-mirror-recovery.test.ts \
+  tests/integration/study-source-retention.test.ts \
+  tests/integration/study-upload.test.ts
+```
+
+Private aggregate logs and exact arguments are retained in `.local-test/lifecycle-20261119-ydzeOM/tests.log` and `run.json`; they are outside Git. This slice did **not** rerun MySQL, browsers, build or hosted checks. Existing disposable MySQL evidence should retain its original date and scope; SQLite results do not establish MySQL concurrency behavior.
+
+## Evidence matrix
+
+| Lifecycle behavior | Source and fresh local evidence | Limit / remaining acceptance |
+| --- | --- | --- |
+| Export belongs to the signed-in student | [Account export](../../app/api/account/export/route.ts) scopes records by user and redacts inaccessible conversation sources. [Knowledge Mirror integration](../../tests/integration/knowledge-mirror.test.ts) excludes foreign graph evidence; [imports integration](../../tests/integration/study-imports.test.ts) excludes revoked documents/chunks from export. | Export is an application projection, not a provider/backup export. Knowledge Mirror export can omit paused/unavailable sources. Fresh slice does not claim exhaustive field completeness or MySQL token-redaction coverage. |
+| Deleting A preserves B | [Account deletion](../../app/api/account/data/route.ts) deletes owned records and enumerated private documents. [Local workflows](../../tests/integration/local-workflows.test.ts) confirms A's stored file is removed and B's user survives; Knowledge Mirror integration confirms A's practice, rubrics, relation feedback, learning events and concepts are removed. | Fresh local check of B is a surviving user record, not a full before/after snapshot of every B record, object and vector. [Legacy MySQL workflow](../../tests/integration/workflows.test.ts) contains broader deletion/export assertions but was not rerun in this slice. |
+| Private objects remain tenant scoped | [Storage](../../lib/storage.ts) validates the hashed owner prefix for reads/deletes. Local workflows rejects B's access to A's document and reads/removes A's original. | Local filesystem evidence does not prove bucket policy, object versions, replicas, backups or provider deletion latency. Already issued signed download URLs expire after 60 seconds; immediate remote URL revocation was not verified. |
+| Source update and revocation remove access | Imports integration covers changed bytes, missing files, Canvas authorization loss, missing token, school-domain change and disabled imports. Document lists, source reads, chunks and export projections reject withdrawn sources. [Source retention](../../tests/integration/study-source-retention.test.ts) preserves still-current citations after library growth while excluding foreign/withdrawn sources. | Real school permissions and exact-target revocation timing remain hosted acceptance checks. Revocation hides a source; it does not promise immediate physical erasure of every retired object/vector. |
+| Import workers cannot publish an obsolete run | [Import processing](../../lib/study-imports.ts) uses unique staged object keys, rechecks active context and publishes under the import-run guard. Imports integration covers cancellation during download, replaced runs, retries and superseded storage cleanup. | Cancellation is tested; a held import spanning the account DELETE endpoint is not directly tested. Failed staged/superseded-object cleanup lacks a durable deletion-retry record. |
+| Knowledge extraction is fenced by current evidence | [Extraction store](../../lib/knowledge-mirror-store.ts) publishes transactionally under the run lease, current owned source/hash, exact passages and automation revision/domain. Knowledge Mirror integration tests changed chunks, withdrawn/versioned sources, expired leases and disable/re-enable during a held response. Recovery integration rejects recovery of withdrawn evidence and limits repeated spending. | Those tests do not directly hold a model response across account DELETE. The source/run predicates and foreign-key cascades support the intended fence, but that account-specific interleaving remains unverified. |
+| Indexing compensates for a late withdrawal | [Semantic indexing](../../lib/study-semantic.ts) rechecks source/version/chunk manifest after remote upsert and attempts deletion of only that version's IDs on failure. [Semantic integration](../../tests/integration/study-semantic.test.ts) withdraws the source during mocked upsert and observes a compensating delete; foreign/stale matches cannot become source text. | Mocked deletion confirms the request, not remote physical erasure. Compensation failure only warns that reconciliation is needed; no persistent cleanup queue was found. Account DELETE racing an embedding/upsert is not directly tested. |
+| Account deletion stops queued work before record removal | Account deletion disables imports and document availability first. MySQL also deletes queued sync jobs and refuses deletion while a sync job is running. | The running-sync refusal and all worker/account deletion races were not exercised by this fresh SQLite slice. Multi-store deletion has no single atomic commit or durable account-deletion intent/recovery ledger. |
+| Failed upload does not publish partial SQL records | [Upload handler](../../app/api/rag/ingest-file/route.ts) publishes document/chunks in one SQL transaction. [Upload integration](../../tests/integration/study-upload.test.ts) injects a chunk failure for new/repeated uploads, checks rollback and preserves the prior accessible original. | Object storage happens before SQL. Failed first publication can leave an unreferenced private object, which account deletion cannot discover from document rows. The test establishes SQL rollback; it does not assert orphan cleanup. This is an existing documented lifecycle gap, not an atomic object/SQL guarantee. |
+| Reconciliation and identity/retention coverage | [Worker functions](../../lib/inngest/study-functions.ts) reconcile pending imports/indexes and interrupted usage. The account DELETE handler explicitly removes application data while retaining the authentication login; [privacy wording](../../app/privacy/page.tsx) describes that distinction. | Pending-work reconciliation does not inventory orphan objects/vectors or retry durable deletion intents. No identity-deletion webhook reconciliation was found in the inspected application routes/libraries. Provider retention, backup expiry and identity lifecycle require explicit policy and dated target-specific evidence. |
+
+## November 19 follow-up: held workers across account deletion
+
+The dedicated `tests/integration/account-worker-lifecycle.test.ts` now exercises the actual account DELETE handler with A's Canvas import download, extraction model response and vector upsert held in flight. B's existing import/extraction/index data is seeded first. The fixture compares every SQL table containing `user_id` plus users, all enumerated B private object bytes and the mocked B vector namespace before/after; resumes the three A workers and checks fencing/compensation and replay without resurrecting A's learning/source data.
+
+**SQLite: four tests passed, zero failures/skips** (outer acceptance plus three worker subcases). Existing runtime guards handled these interleavings; no application change was justified. The first fixture run omitted a required scheduled date and failed before lifecycle behavior; that test-only setup error was corrected and its log retained. Focused lint/types passed. Artifacts: `.local-test/account-lifecycle-20261119-UwDnIy/` (passing slice) and `.local-test/account-lifecycle-20261119-vF50ae/` (initial setup failure).
+
+The fixture is registered in the default disposable study-MySQL suite. The new MySQL attempt failed **before migrations/tests** because Docker did not become responsive/ready; it is an infrastructure failure, not a failed application assertion. The same container's cleanup request timed out. Artifacts `.local-test/account-lifecycle-mysql-20261119-Gw7U7F/` retain the failure/cleanup results. New dual-adapter acceptance remains open. Remove only generated container `study-mysql-6d4d3578-4221-45f4-ae78-b8ebe7f92626` with `docker rm --force --volumes` when the daemon responds; no daemon/configuration restart or working-account action is authorized by that cleanup note.
+
+This extends the earlier matrix's held-DELETE and B-preservation evidence for the controlled SQLite fixture only. Live storage/vector erasure, disposable MySQL results for this new test, retention/identity/backup policy, orphan reconciliation and exact-hosted lifecycle acceptance remain open.
+
+## Bounded next steps
+
+1. Add a focused controlled lifecycle fixture that holds import, extraction and embedding/upsert completion across account DELETE, snapshots B's records/objects/vector namespace, and checks A cannot republish. Run SQLite and disposable MySQL separately. Reuse the existing held-response and provider fixtures; do not infer those interleavings from source-revocation tests.
+2. Specify deletion/recovery semantics before changing persistence: retry behavior after partial storage/vector failure, durable deletion intent, orphan inventory, safe cleanup of shared deterministic upload keys, and behavior when the retained identity signs in again. Existing objects must not be deleted blindly after a failed repeat upload.
+3. Agree retention scopes and deadlines for academic records, inaccessible historical evidence, original objects and versions, vectors, worker payloads/logs, model-provider data and backups. Record what application deletion can verify and what depends on provider policy.
+4. On the approved exact target, verify two accounts, real private originals, worker signatures/events/retries, late completion and cleanup failure/recovery; obtain dated storage/vector/identity/provider evidence. Perform external actions only under applicable current authorization. Do not label SOT-M1-006 complete until the policy and these gates have evidence.
+
+The immediate local deliverable is the evidence matrix and a precise regression scope; provider retention and hosted execution remain separate release gates.
+
+
+## November 27 disposable MySQL follow-up
+
+Docker Desktop responded after startup. The registered held-import/extraction/upsert account DELETE fixture and complete enumerated B-row/private-artifact comparison now pass on disposable MySQL as well as SQLite. The fixture decodes binary-encoded MySQL `information_schema` table names before applying its existing strict identifier allowlist; it no longer mistakes driver metadata bytes for an application failure. Its table enumeration includes the new practice-work revision table.
+
+The new SOT-M2-003 fixture also exercises actual authenticated account DELETE with nonempty authored-work histories, verifies their cascading removal and preservation of the other owner's saved work, and rejects a stale write after deletion. Its synthetic placeholder file paths are set to null immediately before this database-cascade check, so it is not claimed as private-object erasure evidence. The separate existing held-worker fixture covers private objects/namespaces under controlled services. All new test containers/volumes are cleaned by the guarded harness; the historical November 19 container's status is not inferred from these new runs.
+
+This is a generated-credential loopback disposable study-mode result with no account database/provider operations. Hosted identity-webhook delivery, provider/backup retention, durable orphan reconciliation, target-specific erasure and human retention decisions remain open. [Work contract/checks](../features/learning-evidence/M2-PRACTICE-WORK-AND-ASSISTANCE.md).

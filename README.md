@@ -1,10 +1,12 @@
 # StudyOnTime
 
+[![Checks](https://github.com/calmwa/StudyOnTime/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/calmwa/StudyOnTime/actions/workflows/checks.yml)
+
 StudyOnTime brings assignment tracking, course materials and AI-assisted study into one workspace. The project explores how an end-to-end data platform can support useful tutoring while preserving student ownership, source provenance and explicit choices.
 
 **Current status:** M2 learning-evidence engineering is complete locally. Human teaching review, live institution/hosted acceptance and retention decisions remain open. Adaptive tutoring, evaluated mastery and measured learning gains are future work. See the [review guide](docs/REVIEWER_GUIDE.md) for a short tour and the exact verification scope.
 
-The [dependency review](docs/planning/DEPENDENCY-REVIEW-20261129.md) records compatible security updates and remaining transitive advisories. This is a review candidate with open release gates.
+The [dependency review](docs/review/DEPENDENCY-REVIEW-20261129.md) records compatible security updates and remaining transitive advisories. This is a review candidate with open release gates.
 
 ## What is implemented
 
@@ -44,7 +46,7 @@ npm ci
 npm run dev:local
 ```
 
-Open `http://127.0.0.1:3001`. This path uses fictional local data and SQLite, with hosted credentials disabled. Optional AI uses local Ollama; unavailable AI preserves the original tracking/content views. A local demo does not exercise live Canvas, Clerk, hosted workers or paid model quality. Configure external services only through the [deployment overview](docs/DEPLOYMENT.md).
+Open `http://127.0.0.1:3001`. This path uses fictional local data and SQLite, with hosted credentials disabled. Optional AI uses local Ollama; unavailable AI preserves the original tracking/content views. A local demo does not exercise live Canvas, Clerk, hosted workers or paid model quality. Configure external services only through the [deployment overview](docs/operations/DEPLOYMENT.md).
 
 ## Verify the project
 
@@ -69,11 +71,29 @@ Use `npm run check:ci:build` for compilation alone. **`npm run build` includes h
 | --- | --- |
 | Product, professor or demo review | [Reviewer guide](docs/REVIEWER_GUIDE.md) |
 | Data flow and ownership | [Architecture](docs/STUDYONTIME_ARCHITECTURE.md) |
-| Learning evidence and AI boundaries | [Evidence contract](docs/STUDENT_LEARNING_EVIDENCE_CONTRACT.md) and [tutoring design](docs/AI_TUTORING_DESIGN.md) |
-| Current results and remaining work | [Progress](docs/DEVELOPMENT_PROGRESS.md), [M2 closeout](docs/planning/M2-ENGINEERING-CLOSEOUT.md) and [backlog](docs/DEVELOPMENT_BACKLOG.md) |
+| Learning evidence and AI boundaries | [Evidence contract](docs/features/learning-evidence/STUDENT_LEARNING_EVIDENCE_CONTRACT.md) and [tutoring design](docs/AI_TUTORING_DESIGN.md) |
+| Current results and remaining work | [Progress](docs/DEVELOPMENT_PROGRESS.md), [M2 closeout](docs/review/M2-ENGINEERING-CLOSEOUT.md) and [backlog](docs/DEVELOPMENT_BACKLOG.md) |
 | Engineering tradeoffs | [Technical decisions](docs/TECHNICAL_DECISIONS.md) |
 | Setup and contribution | [Contributing](CONTRIBUTING.md) and [documentation index](docs/README.md) |
 
-`app/` contains pages/API routes, `components/` the interface, `lib/` domain/services, `prisma/` schema/migrations, `tests/` controlled checks and `scripts/` isolated tooling. Earlier editable class-preview slides are retained in [presentation/](presentation/).
+## Repository layout
+
+| Folder | Contents |
+| --- | --- |
+| [app/](app/) | Pages, layouts and authenticated API routes |
+| [components/](components/) | Assignment workspace, tutor and evidence controls |
+| [lib/](lib/) | Academic records, ingestion, retrieval, AI and ownership rules |
+| [prisma/](prisma/) | Hosted MySQL schema, ordered migrations and adapter guidance |
+| [tests/](tests/) | Unit, integration and browser checks with controlled data |
+| [scripts/](scripts/) | Local development, isolated verification and operational tools |
+| [docs/](docs/) | Current guidance, feature contracts, review evidence and a separate archive |
+| [tooling/](tooling/) | Pinned developer tools and offline evaluation fixtures |
+| [presentation/](presentation/) | Earlier editable class-preview slides |
+
+The [codebase map](docs/engineering/CODEBASE-MAP.md) explains where to start inside each source folder. Framework configuration stays at the root so the documented commands continue to work.
+
+## Publishing and the live site
+
+**This is the public review repository.** Read-only Vercel inspection on November 29, 2026 found no project connected to `calmwa/StudyOnTime` in the checked team. The live project is connected to the separate `calmwa/canvas-update` repository, production branch `main`. Publishing here runs GitHub checks and does not update the live site under that configuration. Pushing to the live repository's production branch can deploy it. [Verified repository/deployment boundaries](docs/operations/DEPLOYMENT.md#repository-publication-and-live-deployment).
 
 StudyOnTime is an independent student project and is not affiliated with or endorsed by Instructure or a university.

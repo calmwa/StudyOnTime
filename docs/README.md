@@ -1,22 +1,31 @@
 # Documentation
 
-Start with the [reviewer guide](REVIEWER_GUIDE.md) and the repository [README](../README.md).
+For a first visit, read the [project overview](../README.md), then the [reviewer guide](REVIEWER_GUIDE.md). The guide distinguishes working local features, controlled verification and release requirements that remain open.
 
-## Current engineering context
+## Current project state
 
-- [Architecture and data flow](STUDYONTIME_ARCHITECTURE.md)
-- [Learning-evidence contract](STUDENT_LEARNING_EVIDENCE_CONTRACT.md)
-- [AI tutoring design](AI_TUTORING_DESIGN.md)
-- [Technical decisions](TECHNICAL_DECISIONS.md)
-- [Current progress](DEVELOPMENT_PROGRESS.md), [backlog](DEVELOPMENT_BACKLOG.md) and [master plan](STUDYONTIME_MASTER_PLAN.md)
-- [Evaluation and release gates](EVALUATION_PLAN.md)
-- [M2 local closeout](planning/M2-ENGINEERING-CLOSEOUT.md) and [GitHub review handoff](planning/GITHUB-REVIEW-HANDOFF-20261129.md)
+| Document | Purpose |
+| --- | --- |
+| [Progress](DEVELOPMENT_PROGRESS.md) | Current implementation, verification scope and next work |
+| [Master plan](STUDYONTIME_MASTER_PLAN.md) | Product direction and dependency-ordered M1–M6 roadmap |
+| [Backlog](DEVELOPMENT_BACKLOG.md) | Concrete remaining tasks and acceptance criteria |
+| [Architecture](STUDYONTIME_ARCHITECTURE.md) | Services, data flow, ownership and AI boundaries |
+| [Tutoring design](AI_TUTORING_DESIGN.md) | Implemented evidence foundation and proposed teaching loop |
+| [Evaluation plan](EVALUATION_PLAN.md) | Reproducible checks, quality measurements and release gates |
+| [Technical decisions](TECHNICAL_DECISIONS.md) | Decisions and tradeoffs behind the implementation |
 
-## Setup and deeper references
+These stable paths also serve the engineering context tool and project instructions. Detailed references live in the folders below.
 
-- [Deployment overview](DEPLOYMENT.md) and [CI isolation](planning/CI-ISOLATION-AND-TIMING.md)
-- [Canvas selection](CANVAS-COURSE-SELECTION.md) and [local demo](PUBLIC-ENTRY-AND-DEMO.md)
-- [Knowledge Mirror architecture](KNOWLEDGE_MIRROR_ARCHITECTURE.md), [data model](KNOWLEDGE_MIRROR_DATA_MODEL.md), [assessment](KNOWLEDGE_MIRROR_ASSESSMENT.md) and [evaluation](KNOWLEDGE_MIRROR_EVALUATION.md)
-- [Detailed planning index](planning/README.md)
+## Browse by purpose
 
-Dated records preserve historical results and failures; newer canonical records govern current status. Owner-local artifacts mentioned in those records are excluded from Git. Public code/tests and commit-specific GitHub checks are the reproducible review surface.
+| Folder | What to read there |
+| --- | --- |
+| [Product](product/README.md) | Student workflows, approved source policy and capability boundaries |
+| [Features](features/README.md) | Study Buddy, learning evidence and Knowledge Mirror contracts |
+| [Engineering](engineering/README.md) | Source map, contribution workflow, isolated CI and tooling |
+| [Operations](operations/README.md) | Setup, deployment, source recovery, lifecycle and cost controls |
+| [Review](review/README.md) | M2 closeout, public verification, dependency review and human acceptance |
+| [Planning](planning/README.md) | Active execution guidance and proposed student-session experiment |
+| [Archive](archive/README.md) | Superseded plans and dated verification history, including failures |
+
+Historical records describe their original date and scope. They do not override current progress or demonstrate present hosted behavior. Private diagnostics, course material, answer keys, account data and credentials are excluded from Git; owner-local paths in historical records are not public downloads.

@@ -1,6 +1,6 @@
 # StudyOnTime reviewer guide
 
-This is the entry point for a professor, engineer or product reviewer evaluating the current source. It describes local implementation, not a production release. The [November 29 handoff](planning/GITHUB-REVIEW-HANDOFF-20261129.md) records the publication scope and fresh checks.
+This is the entry point for a professor, engineer or product reviewer evaluating the current source. It describes local implementation, not a production release. The [November 29 handoff](review/GITHUB-REVIEW-HANDOFF-20261129.md) records the publication scope and fresh checks.
 
 ## A short product tour
 
@@ -26,20 +26,20 @@ Representative actual-handler fixtures are [academic evidence](../tests/integrat
 
 The maintained [CI workflow](../.github/workflows/checks.yml) separates code/SQLite, direct compilation, disposable MySQL and browser jobs. Use the commands in the [README](../README.md#verify-the-project). Tests use temporary data, synthetic users and controlled external responses. Database modes create their own loopback-only MySQL containers and apply the complete migration history; they must run separately. The study mode also checks synthetic restore of an account/session and migration history.
 
-The [M2 closeout](planning/M2-ENGINEERING-CLOSEOUT.md#verification-record) records the November 27 local baseline: 189 unit passes, 128 integration passes/four explicit database-mode skips, 75 active browser passes/one release-off case and separate study/Canvas MySQL acceptance. Fresh November 29 results belong to the [publication handoff](planning/GITHUB-REVIEW-HANDOFF-20261129.md), and GitHub checks must be read against their exact commit SHA. A previous local pass or cancelled workflow is not a new hosted pass.
+The [M2 closeout](review/M2-ENGINEERING-CLOSEOUT.md#verification-record) records the November 27 local baseline: 189 unit passes, 128 integration passes/four explicit database-mode skips, 75 active browser passes/one release-off case and separate study/Canvas MySQL acceptance. Fresh November 29 results belong to the [publication handoff](review/GITHUB-REVIEW-HANDOFF-20261129.md), and GitHub checks must be read against their exact commit SHA. A previous local pass or cancelled workflow is not a new hosted pass.
 
 Historical engineering documents contain owner-local diagnostic paths and worksheets. Those files are deliberately excluded from this repository; the paths describe retained local evidence, not downloads supplied to reviewers. Public tests and actual GitHub run links provide reproducible review evidence. No private school material, real answer-key packet, account database or live credential is needed to run the maintained checks.
 
 ## Migrations and service boundaries
 
-This update publishes additive course-session/checklist, practice-work, preference/memory and academic-evidence/control migrations. Review the ordered [migration history](../prisma/migrations/). SQLite supports local fixtures; production uses MySQL. Publishing these files does not apply them to a hosted database. `npm run build` includes deployment-oriented hooks; use the isolated compilation command for review.
+This update publishes additive course-session/checklist, practice-work, preference/memory and academic-evidence/control migrations. Review the ordered [migration history](../prisma/migrations). SQLite supports local fixtures; production uses MySQL. Publishing these files does not apply them to a hosted database. `npm run build` includes deployment-oriented hooks; use the isolated compilation command for review.
 
-Private originals, SQL metadata and optional vectors have different lifecycles. SQL cascade tests and a synthetic restore do not prove provider/backup erasure. Inngest fixture execution does not establish hosted event delivery/signatures. [Lifecycle evidence](planning/ACCOUNT-LIFECYCLE-EVIDENCE.md) and [evaluation/release gates](EVALUATION_PLAN.md) retain those gaps.
+Private originals, SQL metadata and optional vectors have different lifecycles. SQL cascade tests and a synthetic restore do not prove provider/backup erasure. Inngest fixture execution does not establish hosted event delivery/signatures. [Lifecycle evidence](operations/ACCOUNT-LIFECYCLE-EVIDENCE.md) and [evaluation/release gates](EVALUATION_PLAN.md) retain those gaps.
 
 ## Current limitations and next work
 
 - M2 local evidence plumbing is implemented. Real institution visibility, exact hosted sign-in/source/worker journeys, human teaching/citation review, manual accessibility and provider/backup/identity/retention acceptance remain open.
-- [Dependency maintenance and remaining advisories](planning/DEPENDENCY-REVIEW-20261129.md) are documented separately. Patched direct/framework packages do not remove the SDK/schema compatibility release gate.
+- [Dependency maintenance and remaining advisories](review/DEPENDENCY-REVIEW-20261129.md) are documented separately. Patched direct/framework packages do not remove the SDK/schema compatibility release gate.
 - Current practice indicators and reported assistance are provisional. The app has no evaluated mastery, certified independent performance, delayed-retention results or measured learning gains.
 - M3 teaching-action selection, supported misconception hypotheses, targeted feedback study, assignment briefings and pre-submission review remain planned. M4 personalization, M5 student evaluation and M6 launch follow their dependencies.
 - Extraction/retrieval and context/export windows are deliberately bounded. Neither the source nor controlled tests demonstrate production throughput or scalability targets.

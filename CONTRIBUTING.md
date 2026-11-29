@@ -2,6 +2,8 @@
 
 Start with the [reviewer guide](docs/REVIEWER_GUIDE.md), [architecture](docs/STUDYONTIME_ARCHITECTURE.md) and [prioritized backlog](docs/DEVELOPMENT_BACKLOG.md). Root [AGENTS.md](AGENTS.md) contains project-specific engineering constraints. Master milestones M1–M6 are separate from older platform/showcase phase numbers.
 
+The [documentation index](docs/README.md) separates current guidance from archived plans. Use the [codebase map](docs/engineering/CODEBASE-MAP.md) to find the relevant service and existing test. Keep relative links correct when relocating documents.
+
 ## Local workflow
 
 Use Node 22.23.2, run `npm ci`, and use `npm run dev:local` for fictional local data. No school account or provider credential is required for the isolated checks.

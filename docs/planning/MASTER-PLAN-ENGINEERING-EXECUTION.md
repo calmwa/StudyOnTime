@@ -1,6 +1,6 @@
 # Engineering execution plan for the current StudyOnTime master roadmap
 
-Decision: keep the [master plan](../STUDYONTIME_MASTER_PLAN.md) and [backlog](../DEVELOPMENT_BACKLOG.md) authoritative. This is an execution companion, not new product scope. The [M2 engineering closeout](M2-ENGINEERING-CLOSEOUT.md) already includes SOT-M2-004 and practice corrections. Do not restart the feedback importer. M1 is open; next engineering **design** is SOT-M3-001, not permission to enable adaptive tutoring.
+Decision: keep the [master plan](../STUDYONTIME_MASTER_PLAN.md) and [backlog](../DEVELOPMENT_BACKLOG.md) authoritative. This is an execution companion, not new product scope. The [M2 engineering closeout](../review/M2-ENGINEERING-CLOSEOUT.md) already includes SOT-M2-004 and practice corrections. Do not restart the feedback importer. M1 is open; next engineering **design** is SOT-M3-001, not permission to enable adaptive tutoring.
 
 ## Next three reviewable deliverables
 
@@ -25,7 +25,7 @@ Do not split files simply because they are long. For each extraction, name the d
 
 - Each work item names the backlog ID, student-visible outcome, affected files, invariant, migration/privacy implications, test level, fallback and evidence owner. One writer per slice; independent review for source access, persistence, evaluation or educational recommendations.
 - For a defect or new behavior, retain the failing assertion, smallest fix and passing result. Choose unit tests for deterministic policy, integration for storage/ownership/freshness, and browser tests for the student-visible handoff. Reuse existing fixtures; add a case only if it catches a distinct failure.
-- Iterate with `npm run engineering:focus -- TEST_FILES` (substitute actual paths). After the change settles use `npm run engineering:checkpoint`. Follow [CI isolation](CI-ISOLATION-AND-TIMING.md) for separate disposable MySQL checks; do not combine them or use the account database. Preserve timeouts, zero retries and original failure evidence. Do not use the deployment build to check compilation.
+- Iterate with `npm run engineering:focus -- TEST_FILES` (substitute actual paths). After the change settles use `npm run engineering:checkpoint`. Follow [CI isolation](../engineering/CI-ISOLATION-AND-TIMING.md) for separate disposable MySQL checks; do not combine them or use the account database. Preserve timeouts, zero retries and original failure evidence. Do not use the deployment build to check compilation.
 - For schema changes, design reader compatibility, migration verification on disposable data, deletion/export behavior and a rollback or forward-repair strategy before writing. For AI changes, record abstentions, source support, calls, failed-call costs and latency. A fixture can establish the contract; only independent review can establish answer quality.
 - Each week use existing evidence to compare reopened defects, first-run checkpoint failures by cause, human review/rework time, and time from accepted brief to verified change. Record baseline first. Prioritize a refactor if the same failure or duplicated rule recurs; avoid coverage quotas or file-size targets. Keep one linked validation record, not parallel dashboards.
 
