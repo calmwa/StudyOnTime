@@ -10,6 +10,8 @@ StudyOnTime is an assignment-first study workspace that brings course work, clas
 
 **Knowledge Mirror** organizes reviewed practice, student-reported work and assistance, and course concept/source links into inspectable, provisional evidence. Students can review context, set goals, and exclude concepts. These indicators do not establish mastery, independent performance, or learning gains.
 
+Submission materials: [project preview slides](presentation/StudyOnTime_Project_Preview.pptx) and [retrospective development summary](docs/DEVELOPMENT_HISTORY.md). The original final poster PDF was not located in the searched Downloads, Desktop, course, and repository folders; it is not included in this submission.
+
 ## 2. System Architecture
 
 The application is a Next.js App Router service. Authenticated server routes enforce account ownership, course scope, source access, current versions, and persistence. Canvas sync, student-selected materials, tutoring, study planning, and evidence review share the owned academic-record foundation. See the [architecture guide](docs/STUDYONTIME_ARCHITECTURE.md) for implementation and trust boundaries.
