@@ -1,8 +1,8 @@
 # Study Buddy architecture and delivery process
 
-Status: proposed technical design, September 16, 2026. This document does not claim implementation or authorize production release. Read alongside the [product direction](../../product/STUDY-BUDDY-PRODUCT-DIRECTION.md) and [implementation plan](STUDY-BUDDY-IMPLEMENTATION-PLAN.md). It refines the service choices in that plan; milestone numbers remain unchanged.
+This design reference describes Study Buddy source, retrieval, and citation boundaries. Read it with the [approved product direction](../../product/STUDY-BUDDY-PRODUCT-DIRECTION.md) and current [application architecture](../../STUDYONTIME_ARCHITECTURE.md). Implemented scope and remaining limits are summarized in the project README.
 
-October 9 refinement: the [platform structure decision](../../product/PLATFORM-STRUCTURE-DECISION.md) defines two product experiences over shared academic records and the context/recommendation/progress boundaries. [Platform milestones P0–P8](../../archive/earlier-plans/PLATFORM-MILESTONES.md) provide the current delivery sequence without renumbering the original milestones below. This document preserves the detailed import, retrieval and citation contracts; dated service proposals are not claims of current implementation or fresh provider-documentation verification.
+Study Buddy and Keep Up use shared academic records and source ownership. This document preserves detailed import, retrieval, and citation contracts; design proposals are not claims of live service availability or production acceptance.
 
 ## Product structure
 

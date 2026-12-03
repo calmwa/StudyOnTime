@@ -1,6 +1,6 @@
 # Current question generation and tutoring
 
-Source inspection: November 19, 2026, active working checkout. This describes implemented paths, not the revision deployed on any hosted site. Read with the [product direction](STUDY-BUDDY-PRODUCT-DIRECTION.md), [tutoring design](../AI_TUTORING_DESIGN.md) and [progress](../DEVELOPMENT_PROGRESS.md).
+This describes implemented paths in the source repository, not a guarantee about hosted deployments. Read it with the [product direction](STUDY-BUDDY-PRODUCT-DIRECTION.md) and [tutoring design](../AI_TUTORING_DESIGN.md).
 
 ## Four different question paths
 

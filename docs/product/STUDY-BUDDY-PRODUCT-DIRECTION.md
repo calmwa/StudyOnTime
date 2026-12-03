@@ -2,13 +2,13 @@
 
 Saved September 16, 2026, from the project owner's approved planning conversation and feedback from a current user. This document records intended behavior, not a claim that the features are implemented or released.
 
-Implementation milestones and release checks: [Study Buddy implementation plan](../features/study-buddy/STUDY-BUDDY-IMPLEMENTATION-PLAN.md).
+Implemented scope and remaining release checks are summarized in the [README](../../README.md) and [evaluation plan](../EVALUATION_PLAN.md).
 
-Platform-level sequence: [milestones P0–P8](../archive/earlier-plans/PLATFORM-MILESTONES.md). Shared structure and reuse rules: [platform structure decision](PLATFORM-STRUCTURE-DECISION.md).
+The application uses one shared assignment and course foundation, described in the [architecture](../STUDYONTIME_ARCHITECTURE.md). The feature contracts below define source and student-choice boundaries.
 
 ## November 19 student-context and AI workflow roadmap
 
-The owner requested all eight proposed workflows in the milestone planner: automatic assignment briefings, check-my-work/targeted recovery, review before submission, instructor feedback into study, exam preparation/delayed practice, course-change impact guidance, connections across explicitly selected courses and student-controlled editable memory. They are accepted **planning scope**. The [M1–M6 master plan](../STUDYONTIME_MASTER_PLAN.md) maps dependencies/backlog IDs; [simple demo/product status](DEMO-AND-PRODUCT-STATUS.md) separates implemented local foundations from future behavior.
+Additional proposed workflows include automatic assignment briefings, check-my-work/targeted recovery, review before submission, instructor feedback into study, exam preparation/delayed practice, course-change impact guidance, explicitly selected cross-course connections, and editable student memory. These remain **planning scope** unless implementation and acceptance evidence say otherwise. [Current capability limits](DEMO-AND-PRODUCT-STATUS.md) separates implemented foundations from future behavior.
 
 Build shared student context over the existing academic/source/practice/conversation records. Use relevant authorized grades/feedback, explicit preferences and provisional Knowledge Mirror evidence to support teaching without another academic database or per-student model training. Preserve assignment-first help, student-requested direct explanations, saved/empty source choices, instructor authority, original-content fallbacks and explicit task confirmation. Detailed Canvas feedback availability, learning evidence, correction/retention and explicit dual-course boundaries require accepted contracts before implementation.
 
@@ -34,11 +34,11 @@ This is approved implementation direction; actual capability and staging/live qu
 
 ## October 27 review authority decision
 
-The owner selected **project owner only initially** for pilot practice-rubric approval. Implement owner-only authenticated preview/approval/withdrawal with an explicit configured application user ID; leave it unavailable when unset. This does not authorize hosted configuration changes, real-account provisioning without a confirmed target, verified mastery claims, or production release. Workflow and remaining inputs: [owner review and evaluation](../features/knowledge-mirror/KNOWLEDGE_MIRROR_OWNER_REVIEW.md).
+Practice-rubric approval remains restricted to an explicitly configured owner identity. It does not authorize hosted configuration changes, real-account provisioning without a confirmed target, verified mastery claims, or production release. Review evidence and limits are described in the [Knowledge Mirror evaluation](../features/knowledge-mirror/KNOWLEDGE_MIRROR_EVALUATION.md).
 
 ## Core promise
 
-October 21 owner extension: develop an opt-in Knowledge Mirror over the existing platform. Start with the [architecture audit](../features/knowledge-mirror/KNOWLEDGE_MIRROR_ARCHITECTURE.md), [implementation phases](../features/knowledge-mirror/KNOWLEDGE_MIRROR_IMPLEMENTATION_PLAN.md) and [data model](../features/knowledge-mirror/KNOWLEDGE_MIRROR_DATA_MODEL.md), followed by a tested backend foundation. Keep material availability, student questions, practice, self-report and verified understanding distinct. This authorizes incremental development earlier than the prior P8 personalization sequence, while preserving assignment-first study, production release gates and existing tracking. It does not authorize production enablement, collaboration, billing or deployment, and does not close earlier platform milestones.
+The Knowledge Mirror uses the existing platform. Its [architecture](../features/knowledge-mirror/KNOWLEDGE_MIRROR_ARCHITECTURE.md), [data model](../features/knowledge-mirror/KNOWLEDGE_MIRROR_DATA_MODEL.md), and [evidence contract](../features/learning-evidence/STUDENT_LEARNING_EVIDENCE_CONTRACT.md) keep material availability, student questions, practice, self-report, and verified understanding distinct. Preserve assignment-first study, existing tracking, and production release gates.
 
 October 9 platform clarification: Academic Copilot provides two connected services—keeping up with assignments and studying with Study Buddy. Study Buddy reuses the existing course connection, assignment instructions/status/deadlines, tasks, activity and eligible course materials. Do not create a separate academic record system or require students to repeat information already available. Keep tracking useful independently of Study Buddy availability.
 

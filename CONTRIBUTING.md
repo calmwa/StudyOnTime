@@ -1,25 +1,11 @@
-# Contributing and reviewing
+# Contributing
 
-Start with the [reviewer guide](docs/REVIEWER_GUIDE.md), [architecture](docs/STUDYONTIME_ARCHITECTURE.md) and [prioritized backlog](docs/DEVELOPMENT_BACKLOG.md). Root [AGENTS.md](AGENTS.md) contains project-specific engineering constraints. Master milestones M1–M6 are separate from older platform/showcase phase numbers.
+StudyOnTime is an independent student project. Start with the [README](README.md), [reviewer guide](docs/REVIEWER_GUIDE.md), and [codebase map](docs/engineering/CODEBASE-MAP.md) before proposing a change.
 
-The [documentation index](docs/README.md) separates current guidance from archived plans. Use the [codebase map](docs/engineering/CODEBASE-MAP.md) to find the relevant service and existing test. Keep relative links correct when relocating documents.
+## Local development
 
-## Local workflow
+Use Node.js 22.23.2 from [`.nvmrc`](.nvmrc), install the locked dependencies with `npm ci`, and use `npm run dev:local` for isolated fictional data. See the README for the safe verification commands. Database modes use separate disposable MySQL instances; never point test commands at a personal or hosted account database.
 
-Use Node 22.23.2, run `npm ci`, and use `npm run dev:local` for fictional local data. No school account or provider credential is required for the isolated checks.
+For code changes, extend the existing academic records, ownership checks, source/version validation, and application test coverage. Document migration, privacy, and security implications. Keep environment files, credentials, real course/student material, databases, and local diagnostic artifacts out of Git.
 
-For a targeted change, use existing tests and the focused runner:
-
-```bash
-npm run engineering:focus -- tests/academic-evidence-contract.test.ts
-```
-
-This runs relevant isolated checks and is explicitly partial. After substantive implementation settles, run `npm run engineering:checkpoint`; schema/adapter changes also require the relevant separate disposable MySQL modes documented in the README. Preserve the existing deadlines, zero browser retries and failure evidence. Read the installed Next.js guides before framework changes.
-
-## Pull requests
-
-Describe the concrete problem and resulting behavior, relevant schema/security implications, tests actually run and remaining limitations. Keep changes bounded and group commits by purpose. Label controlled fixtures, live-model evaluation and hosted evidence separately. Update the current progress/backlog and consequential decisions when their contracts change.
-
-Use fictional fixtures. Keep credentials, environment files, real course/student material, uploads, local databases and diagnostic artifacts out of Git. A document hash or test count is not a learning-quality result. AI can propose teaching; code enforces permissions, scoring, eligibility, budgets and persistence. Preserve explicit empty selections, original-content fallbacks and independent non-AI tracking.
-
-Git publication does not authorize production configuration, migrations against a hosted account database, deployment, paid evaluation or unreviewed practice-package installation. Review those actions against the current task authorization and the existing release runbooks.
+Describe the behavior changed, checks actually run, and unresolved limitations in a pull request. Controlled fixtures, live provider evaluation, hosted behavior, and educational outcomes are separate kinds of evidence.

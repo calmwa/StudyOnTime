@@ -27,4 +27,4 @@ Pure fixtures cover sparse evidence, three distinct successes, replays/repeated 
 
 Before a real showcase, prepare enough distinct source-backed reviewed items for the demonstrated concept and use actual deliberate practice, or clearly label synthetic demo records. Repeating one installed item cannot produce a strength. Human review must assess concept alignment, rubric correctness and whether these labels are useful. Canvas quiz-error/feedback ingestion and adaptation of Study Buddy teaching from this summary are separate work. The existing handoff opens the concept with an assignment; it does not claim automatic personalized tutoring or verified mastery.
 
-Executed results and retained failures: [local check log](../../archive/2026-11/STUDY-BUDDY-LOCAL-CHECKS.md). Production switches, live configuration and hosting remain unchanged.
+The [README](../../README.md#testing-and-evaluation) identifies the historical verification baseline. Production switches, live configuration, and hosted behavior require separate validation.

@@ -1,6 +1,6 @@
 # StudyOnTime implementation architecture
 
-Updated November 29, 2026 for the public review source. This describes local implementation and trust boundaries; [current progress](DEVELOPMENT_PROGRESS.md) separates software checks from hosted, human and educational acceptance. Earlier detailed notes remain in the [architecture snapshot](archive/2026-11/STUDYONTIME_ARCHITECTURE-20261129.md).
+This describes repository implementation and trust boundaries. The [README](../README.md) and [reviewer guide](REVIEWER_GUIDE.md) distinguish recorded checks from hosted, human, and educational acceptance.
 
 ## Stack and deployment
 
@@ -50,9 +50,9 @@ Server-derived identity, ownership, course isolation, origin checks and source a
 
 M2 adds explicit academic-evidence consent and practice supersession/removal controls through additive ordered MySQL migrations and corresponding SQLite support. Exact schema, retention semantics, source fences and remaining policy decisions belong to the [evidence contract](features/learning-evidence/STUDENT_LEARNING_EVIDENCE_CONTRACT.md) and [closeout](review/M2-ENGINEERING-CLOSEOUT.md).
 
-## Explicit preferences and developer guidance
+## Explicit preferences
 
-Owned study preferences provide bounded defaults with current-request precedence and private final-synthesis composition. Reset, export/deletion and held-revision conflicts preserve explicit choices. Installed developer skills/browser tools are optional engineering guidance, separate from the student's runtime. [Preferences and tooling record](engineering/DEVELOPER-TOOLS-AND-STUDY-PREFERENCES.md).
+Owned study preferences provide bounded defaults with current-request precedence and private final-synthesis composition. Reset, export/deletion and held-revision conflicts preserve explicit choices. They remain separate from source access and public topic research.
 
 ## Student memory controls
 

@@ -43,8 +43,6 @@
     "check:study:readiness": "tsx scripts/check-study-readiness.ts",
     "check:study:worker": "tsx scripts/check-study-worker.ts",
     "prepare:study:quality-review": "tsx scripts/prepare-study-quality-review.ts",
-    "setup:developer-browser": "node scripts/setup-developer-browser.cjs",
-    "setup:engineering-tools": "node scripts/setup-engineering-tools.cjs",
     "engineering:context": "node scripts/engineering-context.cjs",
     "engineering:focus": "node scripts/engineering-check.cjs --focus",
     "engineering:checkpoint": "node scripts/engineering-check.cjs --checkpoint",

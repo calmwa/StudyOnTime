@@ -1,6 +1,6 @@
 # Student-controlled memory — SOT-M2-006
 
-November 27, 2026. Bounded implementation under the current M2 contract; M1 human/hosted/policy gates and M3 adaptive teaching remain open. Read with [the evidence contract](STUDENT_LEARNING_EVIDENCE_CONTRACT.md) and [explicit preferences](../../engineering/DEVELOPER-TOOLS-AND-STUDY-PREFERENCES.md).
+These controls implement inspectable, student-directed memory over the [learning evidence contract](STUDENT_LEARNING_EVIDENCE_CONTRACT.md). Human, hosted, and policy acceptance remain separate; adaptive teaching is not established by these controls.
 
 ## Implementation plan and acceptance
 

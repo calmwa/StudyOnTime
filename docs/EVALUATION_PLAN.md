@@ -1,12 +1,12 @@
 # StudyOnTime evaluation and release plan
 
-Updated November 29, 2026. Targets are proposals; results require a dated dataset, method and environment. [Current progress](DEVELOPMENT_PROGRESS.md) separates controlled software, live model, human and hosted evidence. Earlier results and failures are preserved in the [evaluation snapshot](archive/2026-11/EVALUATION_PLAN-20261129.md).
+Evaluation targets are proposals; results require a dated dataset, method, and environment. The [README](../README.md) distinguishes the historical baseline from checks run for this branch. Controlled software, live model, human, hosted, and educational evidence are separate.
 
 ## Current verified baseline
 
 The November 29 public runtime snapshot passed 189 unit tests, 128 integrations/four explicit database-mode skips, route types/TypeScript/lint, direct Next compilation, 75 active browser cases and a separate release-off case. Separate disposable MySQL legacy/Canvas/study modes passed migration repeat/status and a synthetic study restore. Existing lint/PDF warnings remain. All four GitHub jobs passed on `db04eb48556e7322e9970b8a5bf53d8511717312`: [Checks #6](https://github.com/calmwa/StudyOnTime/actions/runs/46293216440).
 
-Use the [publication handoff](review/GITHUB-REVIEW-HANDOFF-20261129.md), [M2 closeout](review/M2-ENGINEERING-CLOSEOUT.md#verification-record) and [commit-specific GitHub checks](https://github.com/calmwa/StudyOnTime/actions/workflows/checks.yml) for exact scope. This is local/controlled acceptance, not a new production, real-school, paid-model or independent learning result. The documentation cleanup preserves runtime/test/configuration bytes and verifies links separately.
+The [M2 closeout](review/M2-ENGINEERING-CLOSEOUT.md#verification-record) and [commit-specific GitHub checks](https://github.com/calmwa/StudyOnTime/actions/workflows/checks.yml) describe historical scope. These are local/controlled results, not production, real-school, paid-model, or independent learning results.
 
 ## Evaluation layers
 
@@ -89,4 +89,4 @@ These are roadmap acceptance contracts. M2 supplies current owned evidence, expl
 - **M4:** review assistance, difficulty, independence and delay semantics before personalization claims.
 - **M5/M6:** authorized participants, measured independent outcomes, monitored rollout and rollback for the declared supported scope.
 
-The [human/hosted action list](review/M1-M2-USER-ACTIONS.md), [lifecycle evidence](operations/ACCOUNT-LIFECYCLE-EVIDENCE.md), [content checklist](review/SHOWCASE-REVIEW-CHECKLIST.md) and [research evaluation](features/study-buddy/STUDY-BUDDY-RESEARCH-EVALUATION.md) define deeper review. No document authorizes deployment, a hosted migration/configuration change, participant recruitment or paid provider evaluation; use applicable conversation authorization for an external action.
+The [lifecycle evidence](operations/ACCOUNT-LIFECYCLE-EVIDENCE.md) and [research evaluation](features/study-buddy/STUDY-BUDDY-RESEARCH-EVALUATION.md) define deeper review. No document establishes deployment readiness, hosted migration/configuration, participant acceptance, or paid provider evaluation.

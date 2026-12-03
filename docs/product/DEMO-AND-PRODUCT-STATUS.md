@@ -1,6 +1,6 @@
 # StudyOnTime: local capabilities, demo and product
 
-Updated November 29, 2026 for the public review source. This repository is separate from the live deployment. [Current progress](../DEVELOPMENT_PROGRESS.md), [backlog](../DEVELOPMENT_BACKLOG.md) and [M2 closeout](../review/M2-ENGINEERING-CLOSEOUT.md) govern the detailed status.
+This describes repository behavior and its limits. The [M2 closeout](../review/M2-ENGINEERING-CLOSEOUT.md) records the historical local evidence baseline.
 
 ## Implemented and tested locally
 
@@ -17,7 +17,7 @@ These are implemented local slices. Feature flags and external-service configura
 
 ## What a controlled demo can show
 
-A fictional assignment can lead through selected class sources, a cited explanation, reviewed practice, a provisional profile, current private tutoring context and a confirmed planner task. The [practice rehearsal](../review/SHOWCASE-PRACTICE-REHEARSAL.md) uses synthetic records and controlled external responses; it does not require private course material or a paid provider.
+A fictional local course can show assignment tracking, selected class material, and the available study workspace controls. Optional AI or external services require separate credentials/configuration; local fixtures do not validate live teaching quality.
 
 The public source has passing commit-specific [GitHub checks](https://github.com/calmwa/StudyOnTime/actions/workflows/checks.yml). The [reviewer guide](../REVIEWER_GUIDE.md) gives a short code tour and the local startup command. A controlled answer or a green test suite is not live-service or educational-effectiveness evidence.
 
@@ -32,4 +32,4 @@ The public source has passing commit-specific [GitHub checks](https://github.com
 | M5 evaluation | Authorized student sessions, successful independent performance/retention and measured quality, accessibility, latency and cost |
 | M6 launch | Accepted scope, onboarding, support, monitoring, privacy/lifecycle acceptance and authorized rollout/rollback |
 
-All eight AI workflows remain in the [master roadmap](../STUDYONTIME_MASTER_PLAN.md). A restricted release can include an explicitly accepted smaller scope; publication does not complete a milestone, enable a proposed workflow or deploy the live application.
+Several adaptive workflows remain proposed, including assignment briefings, targeted recovery, pre-submission review, feedback-to-study guidance, exam preparation, and cross-course connections. Publication does not complete those features, enable them in a hosted environment, or deploy the live application.

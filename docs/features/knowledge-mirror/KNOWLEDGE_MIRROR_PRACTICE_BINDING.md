@@ -28,4 +28,4 @@ Recheck the target assignment and source through the existing owner-only live pr
 
 Use prior independently reviewed keys for controlled option-vector regression, preserving their expected points rather than deriving labels from the scorer. Mark generated answer vectors as mechanical tests, not real student attempts. Source bindings and a perfect key regression do not establish full two-course quality, concept mastery, tutoring reliability or release readiness.
 
-Owner workflow: [review and evaluation](KNOWLEDGE_MIRROR_OWNER_REVIEW.md). Broader gates: [platform milestones](../../archive/earlier-plans/PLATFORM-MILESTONES.md).
+Review practice provenance alongside the [evaluation plan](../../EVALUATION_PLAN.md) and [evidence contract](../learning-evidence/STUDENT_LEARNING_EVIDENCE_CONTRACT.md). Mappings and profiles remain provisional until independently reviewed.

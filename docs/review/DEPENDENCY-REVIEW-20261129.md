@@ -1,6 +1,6 @@
 # Dependency review for GitHub publication
 
-November 29, 2026. Fresh installation/audit of the public review candidate found package advisories beyond the older dated dependency records. This is dependency inventory and maintenance, not a penetration test or evidence that this application was exploited. The [publication handoff](GITHUB-REVIEW-HANDOFF-20261129.md) owns final checks and source identity.
+November 29, 2026. A fresh installation/audit of that review candidate found package advisories beyond the older dated dependency records. This is dependency inventory and maintenance, not a penetration test or evidence that this application was exploited. The [README](../../README.md) distinguishes its dated test baseline from new verification.
 
 ## Bounded maintenance plan
 
@@ -25,4 +25,4 @@ The fresh installed-tree audit reports **7 affected entries: 0 critical, 2 high 
 
 **Remaining release gate:** resolve or independently assess the SDK/schema and Google-auth transitive paths with a supported compatibility update, verified request bounds/signatures, existing worker/provider tests and exact-target acceptance. A local pass does not waive this gate. Do not force Zod 4 beneath a dependency declaring Zod 3, downgrade Inngest to 0.3.0, or describe the repository as vulnerability-free. No security certification or production-release approval follows from a zero-critical package result.
 
-Fresh full verification is recorded in the [publication handoff](GITHUB-REVIEW-HANDOFF-20261129.md). Original audit, resolution/install output and final JSON inventory remain owner-local diagnostics rather than committed artifacts.
+The audit and dependency observations above are dated November 29, 2026. The README's historical baseline section describes its verification scope; this dated dependency record is not a current audit or a security certification. Original audit/install diagnostics remain outside the repository.

@@ -15,9 +15,9 @@ Audit: October 21, 2026. StudyOnTime is the requested product name; the checkout
 | Retrieval/tutoring | `lib/study-retrieval.ts`, `lib/study-semantic.ts`, `lib/study-answer.ts`, `app/api/study/workspace/route.ts` | Lexical/optional Vector retrieval, saved assignment chat, quotation validation. Recorded live follow-up/arithmetic failures remain unresolved; no new quality pass is implied. |
 | Providers/budgets | `lib/ai.ts`, `lib/request-budget.ts`, `lib/study-usage.ts`, `lib/study-cost.ts` | OpenAI/Gemini/Ollama adapter, structured-output option, shared request/attempt and conservative monetary reservations. Reservations are not student billing. |
 | Jobs | `lib/inngest/client.ts`, `lib/inngest/study-functions.ts`, `app/api/inngest/route.ts` | Durable import/index/reconciliation functions with signature checking; hosted execution remains separately unverified. |
-| Tests/release | `tests/`, `scripts/check-study-mysql.cjs`, `docs/archive/2026-11/STUDY-BUDDY-LOCAL-CHECKS.md` | Unit, isolated SQLite, disposable MySQL and browser workflows. `npm run build` contains database/deployment hooks; compilation-only checks invoke Next directly. |
+| Tests/release | `tests/`, `scripts/check-study-mysql.cjs`, `.github/workflows/checks.yml` | Unit, isolated SQLite, disposable MySQL and browser workflows. `npm run build` contains database/deployment hooks; compilation-only checks use the isolated CI mode. |
 
-The working tree contains substantial existing uncommitted P1/P2/import/cost work. Preserve it. Historical local/service checks are not fresh hosted verification. The new owner request authorizes developing Knowledge Mirror earlier than the previous P8 personalization sequence; it does not authorize release, billing, collaboration, or abandoning assignment-first workflows.
+Historical local/service checks are not fresh hosted verification. Knowledge Mirror extends the assignment-first workflow; its provisional evidence does not establish mastery or authorize broad release.
 
 ## Phase 1 decision (foundation implemented; see validation in the plan)
 
