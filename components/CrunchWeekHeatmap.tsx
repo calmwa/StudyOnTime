@@ -8,6 +8,7 @@ import { nextLocalMidnight, semesterWeekDates } from "@/lib/semester-weeks";
 import React, { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, History, ChevronUp, Circle, CheckCircle2 } from "lucide-react";
 import { CourseData } from "./CourseCard";
+import { PreviewContext } from "./PreviewContext";
 
 interface CrunchWeekHeatmapProps {
   courses: CourseData[];
@@ -49,6 +50,7 @@ const isExcused = (assignment: unknown) => {
 };
 
 export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, onSelectAssignment, onToggleCompletion }) => {
+  const isPreview = React.useContext(PreviewContext);
   const [nowTime, setNowTime] = useState<number | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
@@ -96,13 +98,22 @@ export const CrunchWeekHeatmap: React.FC<CrunchWeekHeatmapProps> = ({ courses, o
       if (!Number.isNaN(configuredDate.getTime())) return configuredDate;
     }
 
+    // Demo dates move with each visit, including breaks between academic terms.
+    // Start on the local Monday containing the first sample deadline.
+    if (isPreview && assignmentDates.length) {
+      const monday = new Date(assignmentDates[0]);
+      monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+      monday.setHours(0, 0, 0, 0);
+      return monday;
+    }
+
     const reference = assignmentDates[Math.floor(assignmentDates.length / 2)] || new Date();
     const isFall = reference.getMonth() >= 6;
     const start = new Date(reference.getFullYear(), isFall ? 7 : 0, isFall ? 15 : 5);
     const daysUntilMonday = (8 - start.getDay()) % 7;
     start.setDate(start.getDate() + daysUntilMonday);
     return start;
-  }, [assignmentDates]);
+  }, [assignmentDates, isPreview]);
 
   const weekDates = useMemo(() => Array.from({ length: 16 }, (_, index) =>
     semesterWeekDates(semesterStart, index)), [semesterStart]);
