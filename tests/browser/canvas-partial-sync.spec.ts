@@ -25,3 +25,27 @@ test("a partial Canvas sync refreshes saved courses and shows the failure", asyn
   await expect(page.getByRole("alert").filter({ hasText: "assignments need a retry" })).toHaveCount(0);
   expect(syncAttempts).toBe(2);
 });
+
+for (const width of [390, 1366]) {
+  test(`winter break keeps unverified and concluded courses outside active cards at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.route("**/api/courses", async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      if (route.request().headers()["x-course-view"] === "active") {
+        data.otherCourses = data.courses.slice(0, 2).map((c: object, i: number) => ({ ...c, lifecycle: i ? "unknown" : "concluded" }));
+        data.courses = [];
+        data.overall = { totalCourses: 0, estimatedGPA: null, averageGradePercent: null };
+      }
+      await route.fulfill({ json: data });
+    });
+    await page.goto("/");
+    await expect(page.getByText("No verified active courses right now.")).toBeVisible();
+    const summary = page.getByText("Other Canvas courses (2)");
+    await expect(page.getByText(/Some Canvas courses have unverified dates/)).toBeVisible();
+    await summary.click();
+    await expect(page.getByText(/Participation dates unverified/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /— concluded/ })).toBeVisible();
+    expect(await page.locator("#courses").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  });
+}

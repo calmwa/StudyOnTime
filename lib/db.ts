@@ -178,7 +178,7 @@ function initSchema(db: Database.Database) {
   `);
 
   // 4. Assignment Categories table (Tenant-scoped)
-  for (const column of ["canvas_current_grade TEXT", "canvas_grade_status TEXT", "apply_assignment_group_weights INTEGER", "study_memory_json TEXT", "study_memory_revision INTEGER NOT NULL DEFAULT 0", "canvas_snapshot_domain TEXT", "canvas_snapshot_connection TEXT", "canvas_snapshot_at TEXT"]) {
+  for (const column of ["canvas_participation TEXT", "canvas_current_grade TEXT", "canvas_grade_status TEXT", "apply_assignment_group_weights INTEGER", "study_memory_json TEXT", "study_memory_revision INTEGER NOT NULL DEFAULT 0", "canvas_snapshot_domain TEXT", "canvas_snapshot_connection TEXT", "canvas_snapshot_at TEXT"]) {
     const name = column.split(" ")[0];
     const columns = db.prepare("PRAGMA table_info(courses)").all() as { name: string }[];
     if (!columns.some(existing => existing.name === name)) db.exec(`ALTER TABLE courses ADD COLUMN ${column}`);

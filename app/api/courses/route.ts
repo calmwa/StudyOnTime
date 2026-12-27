@@ -1,10 +1,11 @@
+import { courseStatus, onDashboard } from "@/lib/canvas-participation";
 import { normalizeCanvasDomain } from "@/lib/canvas";
 import { databaseErrorResponse } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb, ensureTenantUser } from "@/lib/db";
 import { authErrorResponse, requireTenantUserId } from "@/lib/auth";
 import { calculateCourseGrades, calculateRequiredScoreOnRemaining, CategoryWithAssignments } from "@/lib/grades";
-import { removeDemoData } from "@/lib/demo-data";
+import { demoCourseIds, removeDemoData } from "@/lib/demo-data";
 import { seedDemoData } from "@/lib/seed";
 import { ensurePrismaTenantUser, isMysqlConfigured, prisma } from "@/lib/prisma";
 
@@ -22,14 +23,18 @@ function estimatedGradePoint(percent: number): number {
   return percent >= 90 ? 4 : percent >= 80 ? 3 : percent >= 70 ? 2 : 0;
 }
 
-async function getPrismaCourses(userId: string) {
+async function getPrismaCourses(userId: string, dashboard: boolean) {
   await ensurePrismaTenantUser(userId);
-  const rows = await prisma.course.findMany({ where: { userId, isHidden: false }, orderBy: { code: "asc" }, include: { categories: { include: { assignments: true } }, assignments: true, tasks: true } });
+  const rows = await prisma.course.findMany({ where: { userId, isHidden: false }, orderBy: { code: "asc" }, include: {
+    categories: { where: { userId }, include: { assignments: { where: { userId } } } },
+    assignments: { where: { userId } },
+    tasks: { where: { userId } },
+  } });
   const setting = await prisma.userSettings.findUnique({ where: { userId }, select: { canvasDomain: true } });
   const canvasDomain = normalizeCanvasDomain(setting?.canvasDomain);
   const now = new Date();
   const fourteenDaysFromNow = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-  const enrichedCourses = rows.map((course) => {
+  const allVisible = rows.map((course) => {
     const structuredCategories = course.categories.map((category) => ({ id: category.id, name: category.name, weight: category.weight, assignments: category.assignments.map((assignment) => ({ id: assignment.id, name: assignment.name, points_possible: assignment.pointsPossible, points_possible_known: assignment.pointsPossibleKnown, score_received: assignment.scoreReceived, simulated_score: assignment.simulatedScore, is_graded: assignment.isGraded, is_submitted: assignment.isSubmitted, is_completed_locally: assignment.completedLocally, is_excused: assignment.isExcused, omit_from_final_grade: assignment.omitFromFinalGrade, due_at: assignment.dueAt?.toISOString() || null, assignment_type: assignment.assignmentType })) }));
     const options = gradeOptions({ apply_assignment_group_weights: course.applyAssignmentGroupWeights, canvas_grade_status: course.canvasGradeStatus, current_grade: course.currentGrade, canvas_current_grade: course.canvasCurrentGrade });
     const grades = calculateCourseGrades(structuredCategories, undefined, options);
@@ -37,20 +42,23 @@ async function getPrismaCourses(userId: string) {
     const requiredForB = calculateRequiredScoreOnRemaining(structuredCategories, 80.0, options);
     const assignments = course.assignments.map((assignment) => ({ ...assignment, canvas_url: assignment.canvasId ? `${canvasDomain}/courses/${course.canvasId}/assignments/${assignment.canvasId}` : null, user_id: assignment.userId, course_id: assignment.courseId, category_id: assignment.categoryId, canvas_id: assignment.canvasId, points_possible: assignment.pointsPossible, points_possible_known: assignment.pointsPossibleKnown, score_received: assignment.scoreReceived, is_submitted: assignment.isSubmitted, is_completed_locally: assignment.completedLocally, is_graded: assignment.isGraded, is_excused: assignment.isExcused, omit_from_final_grade: assignment.omitFromFinalGrade, difficulty_rating: assignment.difficultyRating, simulated_score: assignment.simulatedScore, assignment_type: assignment.assignmentType, due_at: assignment.dueAt?.toISOString() || null }));
     const upcomingAssignments = assignments.filter((assignment) => { if (!assignment.due_at || assignment.is_completed_locally || assignment.is_graded || assignment.is_submitted || assignment.is_excused) return false; const due = new Date(assignment.due_at); return due >= now && due <= fourteenDaysFromNow; });
-    return { canvas_url: course.canvasId ? `${canvasDomain}/courses/${course.canvasId}` : null, id: course.id, user_id: course.userId, canvas_id: course.canvasId, code: course.code, name: course.name, instructor: course.instructor, term: course.term, color: course.color, target_grade: course.targetGrade, current_grade: course.currentGrade, canvas_current_grade: course.canvasCurrentGrade, canvas_grade_status: course.canvasGradeStatus, apply_assignment_group_weights: course.applyAssignmentGroupWeights, is_hidden: course.isHidden, grading_scale_json: course.gradingScaleJson, categories: structuredCategories, assignments, tasks: course.tasks.map((task) => ({ ...task, user_id: task.userId, course_id: task.courseId, assignment_id: task.assignmentId, scheduled_date: task.scheduledDate.toISOString().slice(0, 10), planned_minutes: task.plannedMinutes, actual_minutes: task.actualMinutes, is_completed: task.isCompleted, task_type: task.taskType, created_at: task.createdAt.toISOString() })), upcomingAssignments, grades, requiredForA, requiredForB };
+    return { lifecycle: courseStatus(course.id, course.canvasId, course.canvasParticipation, now.getTime(), []), canvas_url: course.canvasId ? `${canvasDomain}/courses/${course.canvasId}` : null, id: course.id, user_id: course.userId, canvas_id: course.canvasId, code: course.code, name: course.name, instructor: course.instructor, term: course.term, color: course.color, target_grade: course.targetGrade, current_grade: course.currentGrade, canvas_current_grade: course.canvasCurrentGrade, canvas_grade_status: course.canvasGradeStatus, apply_assignment_group_weights: course.applyAssignmentGroupWeights, is_hidden: course.isHidden, grading_scale_json: course.gradingScaleJson, categories: structuredCategories, assignments, tasks: course.tasks.map((task) => ({ ...task, user_id: task.userId, course_id: task.courseId, assignment_id: task.assignmentId, scheduled_date: task.scheduledDate.toISOString().slice(0, 10), planned_minutes: task.plannedMinutes, actual_minutes: task.actualMinutes, is_completed: task.isCompleted, task_type: task.taskType, created_at: task.createdAt.toISOString() })), upcomingAssignments, grades, requiredForA, requiredForB };
   });
+  const enrichedCourses = dashboard ? allVisible.filter(c => onDashboard(c.lifecycle)) : allVisible;
+  const otherCourses = dashboard ? allVisible.filter(c => !onDashboard(c.lifecycle)) : [];
   const validGrades = enrichedCourses.map((course) => course.grades.currentGradePercent).filter((grade): grade is number => grade !== null);
   const averageGradePercent = validGrades.length ? validGrades.reduce((sum, grade) => sum + grade, 0) / validGrades.length : null;
   const gradedCourses = enrichedCourses.filter(course => course.grades.currentGradePercent !== null);
   const estimatedGPA = gradedCourses.length ? Math.round(gradedCourses.reduce((sum, course) => sum + estimatedGradePoint(course.grades.currentGradePercent!), 0) / gradedCourses.length * 100) / 100 : null;
-  return { courses: enrichedCourses, overall: { averageGradePercent: averageGradePercent === null ? null : Math.round(averageGradePercent * 10) / 10, estimatedGPA, totalCourses: enrichedCourses.length } };
+  return { courses: enrichedCourses, otherCourses, overall: { averageGradePercent: averageGradePercent === null ? null : Math.round(averageGradePercent * 10) / 10, estimatedGPA, totalCourses: enrichedCourses.length } };
 }
 
 export async function GET(request: Request) {
   try {
     const userId = requireTenantUserId(request);
+    const dashboard = request.headers.get("X-Course-View") === "active";
 
-    if (isMysqlConfigured()) return NextResponse.json(await getPrismaCourses(userId), { headers: { "Cache-Control": "no-store" } });
+    if (isMysqlConfigured()) return NextResponse.json(await getPrismaCourses(userId, dashboard), { headers: { "Cache-Control": "no-store" } });
 
     const db = getDb();
     ensureTenantUser(userId);
@@ -67,13 +75,14 @@ export async function GET(request: Request) {
 
     const courses = db.prepare("SELECT * FROM courses WHERE user_id = ? AND is_hidden = 0 ORDER BY code ASC").all(userId) as any[];
     // Memory choices belong to the explicit inspector/export, not dashboard data.
-    for (const course of courses) { delete course.study_memory_json; delete course.study_memory_revision; delete course.canvas_snapshot_connection; }
+    for (const course of courses) { course.lifecycle = courseStatus(course.id, course.canvas_id, course.canvas_participation, Date.now(), demoCourseIds(userId));
+      delete course.canvas_participation; delete course.study_memory_json; delete course.study_memory_revision; delete course.canvas_snapshot_connection; }
     const allCategories = db.prepare("SELECT * FROM assignment_categories WHERE user_id = ?").all(userId) as any[];
     const allAssignments = db.prepare("SELECT * FROM assignments WHERE user_id = ? ORDER BY due_at ASC").all(userId) as any[];
     const allTasks = db.prepare("SELECT * FROM study_tasks WHERE user_id = ? ORDER BY scheduled_date ASC").all(userId) as any[];
 
     // Structure course data
-    const enrichedCourses = courses.map((course) => {
+    const allVisible = courses.map((course) => {
       const courseCategories = allCategories.filter((c) => c.course_id === course.id);
       const courseAssignments = allAssignments.filter((a) => a.course_id === course.id);
       const courseTasks = allTasks.filter((t) => t.course_id === course.id);
@@ -131,6 +140,8 @@ export async function GET(request: Request) {
       };
     });
 
+    const enrichedCourses = dashboard ? allVisible.filter(c => onDashboard(c.lifecycle)) : allVisible;
+    const otherCourses = dashboard ? allVisible.filter(c => !onDashboard(c.lifecycle)) : [];
     // Calculate Semester Overall Standing / GPA
     const validGrades = enrichedCourses
       .filter((c) => c.grades.currentGradePercent !== null)
@@ -151,7 +162,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      courses: enrichedCourses,
+      courses: enrichedCourses, otherCourses,
       overall: {
         averageGradePercent: averageGradePercent !== null ? Math.round(averageGradePercent * 10) / 10 : null,
         estimatedGPA,
