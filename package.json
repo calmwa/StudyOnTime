@@ -65,7 +65,7 @@
     "inngest": "4.21.0",
     "jszip": "3.10.2",
     "lucide-react": "^0.474.0",
-    "mammoth": "1.12.2",
+    "mammoth": "1.12.3",
     "mariadb": "3.5.4",
     "next": "16.4.5",
     "pdfjs-dist": "6.3.289",
