@@ -23,3 +23,7 @@ SQLite adds the nullable column on initialization. No data reset is needed.
 Validation covers selection persistence, changed and empty selections, partial
 failure retries, tenant isolation, hidden dashboard records, and picker behavior.
 MySQL integration coverage is opt-in using the existing local test database.
+
+## Active dashboard
+
+Selection controls manual visibility and sync scope. Participation dates determine which visible Canvas courses contribute to the active dashboard. Other visible courses remain accessible under Other Canvas courses, including records whose dates have not been verified. See the [participation decision and validation record](../engineering/SOT-CANVAS-001.md).

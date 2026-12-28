@@ -24,26 +24,40 @@ test.beforeEach(async ({ page }) => {
 test("desktop sidebar scrolls on hover, click, and keyboard activation", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/tasks", route => route.request().method() === "GET" ?
+    route.fulfill({ json: { tasks: [] } }) : route.fallback());
   await openDashboard(page);
+  const navigation = page.getByRole("navigation", { name: "Dashboard sections", exact: true });
+  const taskLink = navigation.getByRole("link", { name: "Today's tasks", exact: true });
+  const planLink = page.getByRole("region", { name: "Today's Study Budget", exact: true })
+    .getByRole("link", { name: "Plan study time", exact: true });
 
   for (const id of sectionIds) {
     await expect(page.locator(`#${id}`)).toHaveCount(1);
-    await expect(page.locator(`a[href="#${id}"]:visible`)).toHaveCount(1);
+    await expect(navigation.locator(`a[href="#${id}"]:visible`)).toHaveCount(1);
   }
 
-  await page.locator('a[href="#courses"]:visible').hover();
-  await expect.poll(() => page.locator("#courses").evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(200);
-  await page.locator('a[href="#overview"]:visible').click();
-  await expect(page).toHaveURL(/#overview$/);
-  await expect(page.locator('a[href="#overview"]:visible')).toHaveAttribute("aria-current", "location");
+  await expect(planLink).toBeVisible();
+  await expect(planLink).toHaveAttribute("href", "#tasks");
+  await expect(page.locator('a[href="#tasks"]:visible')).toHaveCount(2);
+  await planLink.click();
+  await expect(page).toHaveURL(/#tasks$/);
+  await expect(page.locator("#tasks")).toBeInViewport();
+  await expect(taskLink).toHaveAttribute("aria-current", "location");
 
-  const studyTools = page.locator('a[href="#study-tools"]:visible');
+  await navigation.locator('a[href="#courses"]:visible').hover();
+  await expect.poll(() => page.locator("#courses").evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(200);
+  await navigation.locator('a[href="#overview"]:visible').click();
+  await expect(page).toHaveURL(/#overview$/);
+  await expect(navigation.locator('a[href="#overview"]:visible')).toHaveAttribute("aria-current", "location");
+
+  const studyTools = navigation.locator('a[href="#study-tools"]:visible');
   await studyTools.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#study-tools")).toBeFocused();
   await expect(page.getByRole("button", { name: "Open weekly planner", exact: true })).toBeInViewport();
 
-  await page.locator('a[href="#overview"]:visible').click();
+  await navigation.locator('a[href="#overview"]:visible').click();
   await expect.poll(() => page.locator("#overview").evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(200);
   await page.mouse.move(700, 0);
   await page.evaluate(() => { window.scrollTo({ top: 0, behavior: "instant" }); (document.activeElement as HTMLElement)?.blur(); });

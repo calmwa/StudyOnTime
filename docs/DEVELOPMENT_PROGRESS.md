@@ -2,6 +2,8 @@
 
 Updated November 29, 2026. This describes the public review source, not the deployed application. Detailed earlier cycles and failures are preserved in the [historical progress snapshot](archive/2026-11/DEVELOPMENT_PROGRESS-20261129.md).
 
+[Canvas participation repair](engineering/SOT-CANVAS-001.md) is isolated for review. Production revision and institution-specific payload coverage remain unverified.
+
 ## Current milestone and cycle
 
 **M2 local engineering is complete. M1 release acceptance remains open.** Full milestone sign-off still requires independent teaching review, exact hosted/institution workflows, manual accessibility, lifecycle/retention policy and dependency acceptance. M3 adaptive teaching actions and later milestones are planned.

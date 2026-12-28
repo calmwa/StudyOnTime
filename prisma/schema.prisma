@@ -91,6 +91,7 @@ model Course {
   canvasGradeStatus String? @map("canvas_grade_status") @db.VarChar(20)
   applyAssignmentGroupWeights Boolean? @map("apply_assignment_group_weights")
   isHidden    Boolean  @default(false) @map("is_hidden")
+  canvasParticipation String? @map("canvas_participation") @db.Text
   gradingScaleJson String? @map("grading_scale_json") @db.Text
   studyMemoryJson String? @map("study_memory_json") @db.Text
   studyMemoryRevision Int @default(0) @map("study_memory_revision")

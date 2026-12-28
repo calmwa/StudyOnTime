@@ -1,3 +1,4 @@
+import { participationEvidence, type Participation, type Enrollment } from "./canvas-participation";
 import { canvasConnectionFingerprint } from "./canvas-evidence-identity";
 import { parseCanvasAcademicEvidence } from "./academic-evidence-contract";
 import { readBoundedResponse } from "./bounded-response";
@@ -20,16 +21,15 @@ export interface CanvasUser {
   avatar_image_url?: string;
 }
 
-export interface CanvasCourse {
+export interface CanvasCourse extends Participation {
   syllabus_body?: string;
   id: number;
   name: string;
   course_code: string;
   enrollment_term_id?: number;
-  term?: { name: string };
   apply_assignment_group_weights?: boolean;
   hide_final_grades?: boolean;
-  enrollments?: { type: string; enrollment_state?: string; computed_current_score?: number | null; computed_current_grade?: string | null }[];
+  enrollments?: (Enrollment & { computed_current_score?: number | null; computed_current_grade?: string | null })[];
 }
 
 export interface CanvasAssignmentGroup {
@@ -280,10 +280,10 @@ export async function fetchCanvasCourses(
 ): Promise<CanvasCourse[]> {
   const token = resolveToken(rawToken);
   const base = normalizeCanvasDomain(domain);
-  const courses = await fetchCanvasPages<CanvasCourse>(`${base}/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&include[]=syllabus_body&per_page=100`, token, "Canvas courses", deadline);
+  const courses = await fetchCanvasPages<CanvasCourse>(`${base}/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&include[]=sections&include[]=syllabus_body&per_page=100`, token, "Canvas courses", deadline);
   const valid = courses.filter(c => c && Number.isSafeInteger(c.id) && c.id > 0 && typeof c.name === "string" && (c.course_code == null || typeof c.course_code === "string"));
   if (valid.length !== courses.length) warnings?.push(`${courses.length - valid.length} Canvas course(s) were inaccessible or incomplete and were skipped. Existing courses were kept.`);
-  return valid.map(course => ({ ...course, course_code: course.course_code || course.name, term: { name: typeof course.term?.name === "string" ? course.term.name : "Current Term" } }));
+  return valid.map(course => ({ ...course, course_code: course.course_code || course.name, term: { ...course.term, name: typeof course.term?.name === "string" ? course.term.name : "Current Term" } }));
 }
 
 /**
@@ -492,17 +492,18 @@ export async function syncCanvasToDatabase(
       // Match the MySQL path: validated course metadata remains available when
       // its gradebook is denied or fails. Only assignment writes roll back.
       db.prepare(`
-          INSERT INTO courses (id, user_id, canvas_id, code, name, term, color, current_grade, canvas_current_grade, canvas_grade_status, apply_assignment_group_weights)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO courses (id, user_id, canvas_id, code, name, term, color, current_grade, canvas_current_grade, canvas_grade_status, apply_assignment_group_weights, canvas_participation)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id, canvas_id) DO UPDATE SET
             code=excluded.code,
             name=excluded.name,
             term=excluded.term,
+            canvas_participation=COALESCE(excluded.canvas_participation, courses.canvas_participation),
             current_grade=excluded.current_grade,
             canvas_current_grade=excluded.canvas_current_grade,
             canvas_grade_status=excluded.canvas_grade_status,
             apply_assignment_group_weights=excluded.apply_assignment_group_weights
-      `).run(courseLocalId, userId, c.id, c.course_code, c.name, termName, color, canvasGrade.currentGrade, canvasGrade.canvasCurrentGrade, canvasGrade.canvasGradeStatus, canvasGrade.applyAssignmentGroupWeights === null ? null : Number(canvasGrade.applyAssignmentGroupWeights));
+      `).run(courseLocalId, userId, c.id, c.course_code, c.name, termName, color, canvasGrade.currentGrade, canvasGrade.canvasCurrentGrade, canvasGrade.canvasGradeStatus, canvasGrade.applyAssignmentGroupWeights === null ? null : Number(canvasGrade.applyAssignmentGroupWeights), participationEvidence(c) ?? null);
       courseLocalId = (db.prepare("SELECT id FROM courses WHERE user_id=? AND canvas_id=?").get(userId, c.id) as { id: string }).id;
       savedCoursesCount++;
 
@@ -663,7 +664,7 @@ async function syncCanvasToPrisma(rawToken: string, domain: string, selectedCour
     const context = { userId, courseId: c.id, courseName: c.name, operation: "course.upsert", resourceId: c.id, fields: {} as Record<string, number | string | boolean | null> };
     try {
       const canvasGrade = canvasCourseGrade(c);
-      const courseData = { code: c.course_code, name: c.name, term: c.term?.name || "Current Term", ...canvasGrade };
+      const courseData = { canvasParticipation: participationEvidence(c), code: c.course_code, name: c.name, term: c.term?.name || "Current Term", ...canvasGrade };
       context.fields = { codeBytes: Buffer.byteLength(c.course_code), nameBytes: Buffer.byteLength(c.name), termBytes: Buffer.byteLength(courseData.term) };
       // Resolve by Canvas identity AND owner. Existing/migrated local IDs are
       // retained and a different student can import the same Canvas course.

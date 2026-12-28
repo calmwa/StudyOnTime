@@ -70,6 +70,10 @@ for (const mobile of [false, true]) {
     const weekly = page.getByTestId("semester-workload-assignment-strip");
     const completion = weekly.getByRole("checkbox", { name: "Mark complete: Build a search index", exact: true });
     const weeks = page.getByTestId("semester-workload-heatmap").getByRole("button");
+    // Relative demo deadlines must remain reachable even between academic terms.
+    await expect(weeks).toHaveCount(16);
+    await expect(weeks.and(page.locator('[aria-current="date"]'))).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^Week \d+, upcoming, [1-9]\d* scheduled/ }).first()).toBeVisible();
     // The upcoming sample assignment may be in the next week, especially on
     // Sunday. Navigate the actual calendar rather than assuming today's week.
     for (const week of await weeks.all()) {

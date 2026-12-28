@@ -35,6 +35,7 @@ export default function Dashboard() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, []);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
+  const [otherCourses, setOtherCourses] = useState<(CourseData & { lifecycle: string })[]>([]);
   const [courses, setCourses] = useState<CourseData[]>([]);
   useEffect(() => {
     const id = new URL(window.location.href).searchParams.get("assignment");
@@ -93,12 +94,13 @@ export default function Dashboard() {
     try {
       const [settingsData, coursesData] = await Promise.all([
         requestJSON<typeof settings>("/api/settings"),
-        requestJSON<{ courses: CourseData[]; overall: typeof overall }>("/api/courses"),
+        requestJSON<{ courses: CourseData[]; otherCourses?: (CourseData & { lifecycle: string })[]; overall: typeof overall }>("/api/courses", { headers: { "X-Course-View": "active" } }),
       ]);
       // The local courses endpoint creates demo tasks on first use.
-      const tasksData = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks");
+      const tasksData = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks", { headers: { "X-Course-View": "active" } });
       setSettings(settingsData);
       setCourses(coursesData.courses);
+      setOtherCourses(coursesData.otherCourses ?? []);
       setOverall(coursesData.overall);
       setTasks(tasksData.tasks);
       setDashboardReady(true);
@@ -111,7 +113,7 @@ export default function Dashboard() {
 
   const fetchTasks = async () => {
     try {
-      const data = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks");
+      const data = await requestJSON<{ tasks: StudyTask[] }>("/api/tasks", { headers: { "X-Course-View": "active" } });
       setTasks(data.tasks);
     } catch (error) { reportError(error); }
   };
@@ -207,12 +209,13 @@ export default function Dashboard() {
       body: JSON.stringify({ assignmentId, simulatedScore }),
     });
     // Refresh courses
-    const coursesData = await requestJSON<{ courses: CourseData[]; overall: { averageGradePercent: number | null; estimatedGPA: number | null; totalCourses: number } }>("/api/courses");
+    const coursesData = await requestJSON<{ courses: CourseData[]; otherCourses?: (CourseData & { lifecycle: string })[]; overall: typeof overall }>("/api/courses", { headers: { "X-Course-View": "active" } });
     if (coursesData.courses) {
       setCourses(coursesData.courses);
+      setOtherCourses(coursesData.otherCourses ?? []);
       setOverall(coursesData.overall);
       if (selectedCourse) {
-        const updated = coursesData.courses.find((c: CourseData) => c.id === selectedCourse.id);
+        const updated = [...coursesData.courses, ...(coursesData.otherCourses ?? [])].find((c: CourseData) => c.id === selectedCourse.id);
         if (updated) setSelectedCourse(updated);
       }
     }
@@ -225,12 +228,13 @@ export default function Dashboard() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ courseId, resetAll: true }),
     });
-    const coursesData = await requestJSON<{ courses: CourseData[]; overall: { averageGradePercent: number | null; estimatedGPA: number | null; totalCourses: number } }>("/api/courses");
+    const coursesData = await requestJSON<{ courses: CourseData[]; otherCourses?: (CourseData & { lifecycle: string })[]; overall: typeof overall }>("/api/courses", { headers: { "X-Course-View": "active" } });
     if (coursesData.courses) {
       setCourses(coursesData.courses);
+      setOtherCourses(coursesData.otherCourses ?? []);
       setOverall(coursesData.overall);
       if (selectedCourse) {
-        const updated = coursesData.courses.find((c: CourseData) => c.id === selectedCourse.id);
+        const updated = [...coursesData.courses, ...(coursesData.otherCourses ?? [])].find((c: CourseData) => c.id === selectedCourse.id);
         if (updated) setSelectedCourse(updated);
       }
     }
@@ -338,7 +342,13 @@ export default function Dashboard() {
                 <span className="text-xs text-gray-400">Click any card to launch What-If Simulator</span>
               </div>
 
-              {courses.length === 0 && <div className="rounded-xl border border-dashed border-border p-6 text-sm text-gray-400"><p>Your courses will appear here after you connect Canvas.</p><button onClick={() => setIsOnboardingOpen(true)} className="mt-3 font-semibold text-emerald-300">Connect Canvas</button></div>}
+              {otherCourses.some(course => course.lifecycle === "unknown") && (
+                <p className="text-sm text-gray-400">
+                  Some Canvas courses have unverified dates. Sync Canvas to check for updated dates, or open Other Canvas courses to view saved work.
+                </p>
+              )}
+              {courses.length === 0 && otherCourses.length > 0 && <p>No verified active courses right now.</p>}
+              {courses.length === 0 && !otherCourses.length && <div className="rounded-xl border border-dashed border-border p-6 text-sm text-gray-400"><p>Your courses will appear here after you connect Canvas.</p><button onClick={() => setIsOnboardingOpen(true)} className="mt-3 font-semibold text-emerald-300">Connect Canvas</button></div>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {courses.map((course) => (
                   <CourseCard
@@ -348,6 +358,16 @@ export default function Dashboard() {
                   />
                 ))}
               </div>
+              {otherCourses.length > 0 && (
+                <details className="mt-4 text-sm">
+                  <summary className="cursor-pointer">Other Canvas courses ({otherCourses.length})</summary>
+                  {otherCourses.map(course => (
+                    <button key={course.id} className="block py-3 text-left" onClick={() => setSelectedCourse(course)}>
+                      {course.code} · {course.name} — {course.lifecycle === "unknown" ? "Participation dates unverified" : course.lifecycle}
+                    </button>
+                  ))}
+                </details>
+              )}
             </section>
           </div>
 

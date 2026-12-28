@@ -38,7 +38,7 @@ export const AnnouncementsFeed: React.FC<AnnouncementsFeedProps> = ({ onRefresh,
     setIsLoading(true);
     setError("");
     try {
-      const data = await requestJSON<{ announcements: AnnouncementItem[] }>("/api/announcements");
+      const data = await requestJSON<{ announcements: AnnouncementItem[] }>("/api/announcements", { headers: { "X-Course-View": "active" } });
       if (Array.isArray(data.announcements)) {
         setAnnouncements(data.announcements);
         // Expand first unread announcement by default

@@ -50,8 +50,21 @@ try {
   cpSync(path.join(root, 'prisma/migrations'), path.join(temporary, 'prisma/migrations'), { recursive: true });
   cpSync(path.join(root, 'prisma/schema.prisma'), path.join(temporary, 'prisma/schema.prisma'));
   const prisma = path.join(root, 'node_modules/prisma/build/index.js');
+  const migration = '20261226020000_canvas_participation';
+  const fixtureSql = sql => run(docker, ['exec', '--env', 'MYSQL_PWD', name, 'mysql', '-uroot', '-N', 'study_budget_test', '-e', sql], { env: { ...env, MYSQL_PWD: password } });
+  if (canvasOnly) {
+    // Exercise an existing account across the additive migration, in the disposable copy only.
+    const migrations = path.join(temporary, 'prisma/migrations');
+    rmSync(path.join(migrations, migration), { recursive: true });
+    run(process.execPath, [prisma, 'migrate', 'deploy', '--schema', path.join(temporary, 'prisma/schema.prisma')], { env: testEnv });
+    fixtureSql("INSERT INTO users (id,email) VALUES ('legacy-owner','legacy@example.invalid'); INSERT INTO courses (id,user_id,canvas_id,code,name,current_grade,is_hidden) VALUES ('legacy-class','legacy-owner',42,'LEG','Legacy',87,1)");
+    cpSync(path.join(root, 'prisma/migrations', migration), path.join(migrations, migration), { recursive: true });
+  }
   for (const command of ['deploy', 'deploy', 'status']) {
     run(process.execPath, [prisma, 'migrate', command, '--schema', path.join(temporary, 'prisma/schema.prisma')], { env: testEnv });
+  }
+  if (canvasOnly && fixtureSql("SELECT COUNT(*) FROM courses WHERE id='legacy-class' AND is_hidden=1 AND current_grade=87 AND canvas_participation IS NULL") !== '1') {
+    throw new Error("Existing course changed during participation migration");
   }
   console.log('Migration history applied; repeat deploy and status passed. Running isolated checks.');
   const suites = legacyOnly ? ['tests/integration/workflows.test.ts']
